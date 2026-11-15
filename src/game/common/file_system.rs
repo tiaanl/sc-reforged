@@ -15,6 +15,12 @@ pub enum FileSystemError {
     #[error("Invalid GUT entry. ({0})")]
     InvalidGutEntry(PathBuf),
 
+    #[error("Invalid game root directory. ({0})")]
+    InvalidRootDirectory(PathBuf),
+
+    #[error("Invalid game data directory.")]
+    InvalidDataDirectory,
+
     #[error("The path was not found. ({0})")]
     FileNotFound(PathBuf),
 
@@ -23,7 +29,12 @@ pub enum FileSystemError {
 }
 
 pub struct FileSystem {
+    /// The root directory of the game containing shadow.exe.
     root_dir: PathBuf,
+    /// The data directory of the game containing *.gut. Should be a child of `root_dir`.
+    data_dir: PathBuf,
+
+    /// A cache of open .gut files.
     gut_files: HashMap<String, GutFile>,
 }
 
@@ -35,9 +46,38 @@ impl FileSystem {
             return Err(FileSystemError::RootDirNotFound(root_dir));
         }
 
+        let mut found_shadow_exe = false;
+        let mut data_dir = None;
+        for entry in WalkDir::new(&root_dir)
+            .max_depth(1)
+            .contents_first(true)
+            .into_iter()
+            .flatten()
+        {
+            if entry.file_name().eq_ignore_ascii_case("data") {
+                data_dir = Some(entry.into_path());
+                if found_shadow_exe {
+                    break;
+                }
+            } else if entry.file_name().eq_ignore_ascii_case("shadow.exe") {
+                found_shadow_exe = true;
+                if data_dir.is_some() {
+                    break;
+                }
+            }
+        }
+
+        if !found_shadow_exe {
+            return Err(FileSystemError::InvalidRootDirectory(root_dir));
+        }
+
+        let Some(data_dir) = data_dir else {
+            return Err(FileSystemError::InvalidDataDirectory);
+        };
+
         let mut gut_files = HashMap::default();
 
-        for entry in WalkDir::new(&root_dir).into_iter() {
+        for entry in WalkDir::new(&data_dir).into_iter() {
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(err) => {
@@ -74,6 +114,7 @@ impl FileSystem {
 
         Ok(Self {
             root_dir,
+            data_dir,
             gut_files,
         })
     }

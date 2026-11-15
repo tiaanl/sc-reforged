@@ -86,9 +86,19 @@ impl HoverAnimation {
 
     /// Moves the shadow from its resting position to the text anchor.
     fn shadow_position(&self, text: IVec2, shadow: IVec2) -> Vec2 {
-        shadow
-            .as_vec2()
-            .lerp(text.as_vec2(), self.progress_ms / 250.0)
+        let remaining = 250.0 - self.progress_ms;
+        text.as_vec2() + (shadow - text).as_vec2() * 0.004 * remaining
+    }
+
+    /// Returns the original packed diffuse alpha values for shadow and text.
+    fn layer_alphas(&self) -> (f32, f32) {
+        let progress = self.progress_ms as i32;
+        let shadow = (200.0 - progress as f32 * 0.8) as i32;
+        let text = (200.0 + progress as f32 * 0.22) as i32;
+        // The original negates each value before packing its low byte into ARGB.
+        // These are diffuse alpha values for inverse-source-alpha blending.
+        let packed_alpha = |value: i32| (-value) as u8 as f32 / 255.0;
+        (packed_alpha(shadow), packed_alpha(text))
     }
 }
 
@@ -121,7 +131,7 @@ impl WidgetBehavior for MainMenuButtonBehavior {
 
     fn render(
         &mut self,
-        widget: &mut WidgetCommon,
+        _widget: &mut WidgetCommon,
         origin: IVec2,
         _delta_time_ms: i32,
         _window_render_context: &mut WindowRenderContext<'_>,
@@ -130,7 +140,8 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         if self.text_button.is_disabled {
             return;
         }
-        let is_highlighted = widget.hovered || self.text_button.is_pressed;
+        let is_pressed = self.text_button.is_pressed;
+        let (shadow_alpha, text_alpha) = self.hover_animation.layer_alphas();
         let shadow_position = self
             .hover_animation
             .shadow_position(self.text.rect.position, self.shadow.rect.position)
@@ -141,20 +152,20 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         self.shadow.render(
             window_render_items,
             origin + shadow_position - self.shadow.rect.position,
-            0.25,
+            shadow_alpha,
         );
-        if is_highlighted {
+        if is_pressed {
             &self.text_pressed
         } else {
             &self.text
         }
-        .render(window_render_items, origin, 1.0);
-        if is_highlighted {
+        .render(window_render_items, origin, text_alpha);
+        if is_pressed {
             &self.bullet_pressed
         } else {
             &self.bullet
         }
-        .render(window_render_items, origin, 1.0);
+        .render(window_render_items, origin, 1.0 / 255.0);
     }
 }
 
@@ -190,6 +201,22 @@ impl ButtonLayer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layer_alphas_match_original_argb_packing() {
+        for (progress_ms, shadow_byte, text_byte) in [
+            (0.0, 56, 56),
+            (125.0, 156, 29),
+            (249.0, 0, 2),
+            (250.0, 0, 1),
+        ] {
+            let animation = HoverAnimation { progress_ms };
+            assert_eq!(
+                animation.layer_alphas(),
+                (shadow_byte as f32 / 255.0, text_byte as f32 / 255.0)
+            );
+        }
+    }
 
     #[test]
     fn shadow_reaches_text_after_250_ms_and_returns_after_750_ms() {

@@ -25,48 +25,17 @@ static TEXTURES: OnceLock<Textures> = OnceLock::new();
 static SPRITES: OnceLock<Sprites> = OnceLock::new();
 static WINDOW_MANAGER: OnceLock<SendWrapper<RefCell<WindowManager>>> = OnceLock::new();
 
-pub fn init(root_dir: impl AsRef<Path>, gpu: Gpu) -> bool {
-    if GPU.set(gpu).is_err() {
-        return false;
-    }
+pub fn init(root_dir: impl AsRef<Path>, gpu: Gpu) -> Result<(), Box<dyn std::error::Error>> {
+    let _ = GPU.set(gpu);
+    let _ = FILE_SYSTEM.set(FileSystem::new(root_dir)?);
+    let _ = IMAGES.set(Images::default());
+    let _ = MODELS.set(Models::default());
+    let _ = MOTIONS.set(Motions::default());
+    let _ = TEXTURES.set(Textures::default());
+    let _ = SPRITES.set(Sprites::default());
+    let _ = WINDOW_MANAGER.set(SendWrapper::new(RefCell::new(WindowManager::default())));
 
-    match FileSystem::new(root_dir) {
-        Ok(fs) => {
-            if FILE_SYSTEM.set(fs).is_err() {
-                return false;
-            }
-        }
-        Err(_) => return false,
-    }
-
-    if IMAGES.set(Images::default()).is_err() {
-        return false;
-    }
-
-    if MODELS.set(Models::default()).is_err() {
-        return false;
-    }
-
-    if MOTIONS.set(Motions::default()).is_err() {
-        return false;
-    }
-
-    if TEXTURES.set(Textures::default()).is_err() {
-        return false;
-    }
-
-    if SPRITES.set(Sprites::default()).is_err() {
-        return false;
-    }
-
-    if WINDOW_MANAGER
-        .set(SendWrapper::new(RefCell::new(WindowManager::default())))
-        .is_err()
-    {
-        return false;
-    }
-
-    true
+    Ok(())
 }
 
 pub fn gpu() -> &'static Gpu {

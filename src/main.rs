@@ -64,8 +64,8 @@ impl ApplicationHandler for App {
                 );
                 let (render_window, gpu) = RenderWindow::new(window);
 
-                if !globals::init(&opts.path, gpu) {
-                    tracing::error!("Could not initialize globals.");
+                if let Err(err) = globals::init(&opts.path, gpu) {
+                    tracing::error!("Could not initialize globals. {err}");
                     event_loop.exit();
                     return;
                 }
