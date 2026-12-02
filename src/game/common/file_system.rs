@@ -124,7 +124,7 @@ impl FileSystem {
     /// for archive lookup. Native paths preserve case and virtual paths use lowercase ASCII.
     pub fn load(&self, path: impl AsRef<Path>) -> Result<Vec<u8>, FileSystemError> {
         let path = path.as_ref();
-        let native_path = self.root_dir.join(to_native_path(path));
+        let native_path = self.data_dir.join(to_native_path(path));
 
         match std::fs::read(native_path) {
             Ok(data) => Ok(data),
@@ -176,7 +176,7 @@ impl FileSystem {
             }
         }
 
-        let native_root = self.root_dir.join(native_root);
+        let native_root = self.data_dir.join(native_root);
 
         for entry in WalkDir::new(&native_root) {
             let entry = match entry {
@@ -192,7 +192,7 @@ impl FileSystem {
             };
 
             if entry.file_type().is_file()
-                && let Ok(native_path) = entry.path().strip_prefix(&self.root_dir)
+                && let Ok(native_path) = entry.path().strip_prefix(&self.data_dir)
             {
                 // Keep the disk spelling so the returned override also loads on case-sensitive
                 // hosts.
