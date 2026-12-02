@@ -35,6 +35,35 @@ impl UiVertex {
     }
 }
 
+/// Texture and framebuffer blending used by a UI draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UiBlendMode {
+    #[default]
+    Alpha,
+    /// Decal-alpha texture color with inverse-source-alpha additive blending.
+    MainMenu,
+}
+
+impl UiBlendMode {
+    /// Returns the framebuffer blend factors used by the original UI mode.
+    fn blend_state(self) -> wgpu::BlendState {
+        match self {
+            Self::Alpha => wgpu::BlendState::ALPHA_BLENDING,
+            Self::MainMenu => {
+                let component = wgpu::BlendComponent {
+                    src_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                    dst_factor: wgpu::BlendFactor::One,
+                    operation: wgpu::BlendOperation::Add,
+                };
+                wgpu::BlendState {
+                    color: component,
+                    alpha: component,
+                }
+            }
+        }
+    }
+}
+
 /// A textured indexed UI mesh draw with an optional clip rect.
 #[derive(Clone, Debug)]
 pub struct UiMesh {
@@ -42,6 +71,7 @@ pub struct UiMesh {
     pub indices: Vec<u32>,
     pub texture: Handle<Texture>,
     pub clip_rect: Option<Rect>,
+    pub blend_mode: UiBlendMode,
 }
 
 impl UiMesh {
@@ -74,6 +104,7 @@ impl UiMesh {
             indices: vec![0, 1, 2, 2, 3, 0],
             texture,
             clip_rect: None,
+            blend_mode: UiBlendMode::Alpha,
         }
     }
 
@@ -87,6 +118,7 @@ impl UiMesh {
 pub struct UiMeshRenderer {
     solid_white_texture: Handle<Texture>,
     render_pipeline: wgpu::RenderPipeline,
+    main_menu_pipeline: wgpu::RenderPipeline,
     vertices_buffer: GrowingBuffer<UiVertex>,
     indices_buffer: GrowingBuffer<u32>,
     new_size: Option<UVec2>,
@@ -183,39 +215,43 @@ impl UiMeshRenderer {
             ..Default::default()
         });
 
-        let render_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("ui_mesh_renderer_pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: None,
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<UiVertex>() as wgpu::BufferAddress,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![
-                        0 => Float32x2,
-                        1 => Float32x2,
-                        2 => Float32x4,
-                    ],
-                })],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: None,
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: surface.format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let create_pipeline = |entry_point, blend_mode: UiBlendMode| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("ui_mesh_renderer_pipeline"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: None,
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<UiVertex>() as wgpu::BufferAddress,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![
+                            0 => Float32x2,
+                            1 => Float32x2,
+                            2 => Float32x4,
+                        ],
+                    })],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(entry_point),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: surface.format,
+                        blend: Some(blend_mode.blend_state()),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let render_pipeline = create_pipeline("fragment", UiBlendMode::Alpha);
+        let main_menu_pipeline = create_pipeline("main_menu_fragment", UiBlendMode::MainMenu);
 
         let vertices_buffer =
             GrowingBuffer::new(256, wgpu::BufferUsages::VERTEX, "ui_mesh_renderer_vertices");
@@ -236,6 +272,7 @@ impl UiMeshRenderer {
         Self {
             solid_white_texture,
             render_pipeline,
+            main_menu_pipeline,
             vertices_buffer,
             indices_buffer,
             new_size: None,
@@ -296,6 +333,7 @@ impl UiMeshRenderer {
             draws.push(DrawCall {
                 texture: mesh.texture,
                 clip_rect: mesh.clip_rect,
+                blend_mode: mesh.blend_mode,
                 index_range: first_index..indices.len() as u32,
             });
         }
@@ -320,12 +358,15 @@ impl UiMeshRenderer {
                     ..Default::default()
                 });
 
-        render_pass.set_pipeline(&self.render_pipeline);
         render_pass.set_vertex_buffer(0, self.vertices_buffer.slice(..));
         render_pass.set_index_buffer(self.indices_buffer.slice(..), wgpu::IndexFormat::Uint32);
         render_pass.set_bind_group(0, &self.viewport_bind_group, &[]);
 
         for draw in draws.iter() {
+            render_pass.set_pipeline(match draw.blend_mode {
+                UiBlendMode::Alpha => &self.render_pipeline,
+                UiBlendMode::MainMenu => &self.main_menu_pipeline,
+            });
             let Some(bind_group) = self.bind_groups.get(&draw.texture) else {
                 continue;
             };
@@ -390,6 +431,7 @@ impl UiMeshRenderer {
 struct DrawCall {
     texture: Handle<Texture>,
     clip_rect: Option<Rect>,
+    blend_mode: UiBlendMode,
     index_range: std::ops::Range<u32>,
 }
 

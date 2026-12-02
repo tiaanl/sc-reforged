@@ -1,4 +1,4 @@
-use glam::{IVec2, Vec2};
+use glam::{IVec2, Vec2, Vec4};
 
 use crate::{
     engine::storage::Handle,
@@ -7,7 +7,10 @@ use crate::{
         globals,
         ui::{
             Rect, WidgetResult,
-            render::window_renderer::WindowRenderItems,
+            render::{
+                ui_mesh_renderer::{UiBlendMode, UiMesh},
+                window_renderer::WindowRenderItems,
+            },
             widgets::{
                 text_button::TextButtonBehavior,
                 widget::{Widget, WidgetBehavior, WidgetCommon},
@@ -90,14 +93,14 @@ impl HoverAnimation {
         text.as_vec2() + (shadow - text).as_vec2() * 0.004 * remaining
     }
 
-    /// Returns the original packed diffuse alpha values for shadow and text.
+    /// Returns inverse diffuse alpha, saturating the fully faded endpoint.
     fn layer_alphas(&self) -> (f32, f32) {
         let progress = self.progress_ms as i32;
         let shadow = (200.0 - progress as f32 * 0.8) as i32;
         let text = (200.0 + progress as f32 * 0.22) as i32;
-        // The original negates each value before packing its low byte into ARGB.
-        // These are diffuse alpha values for inverse-source-alpha blending.
-        let packed_alpha = |value: i32| (-value) as u8 as f32 / 255.0;
+        // Negating a positive byte packs 256 - value into ARGB. Saturate at
+        // zero intensity so the shadow fades out instead of wrapping to opaque.
+        let packed_alpha = |value: i32| (256 - value).clamp(0, 255) as f32 / 255.0;
         (packed_alpha(shadow), packed_alpha(text))
     }
 }
@@ -144,14 +147,12 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         let (shadow_alpha, text_alpha) = self.hover_animation.layer_alphas();
         let shadow_position = self
             .hover_animation
-            .shadow_position(self.text.rect.position, self.shadow.rect.position)
-            .round()
-            .as_ivec2();
+            .shadow_position(self.text.rect.position, self.shadow.rect.position);
 
         // Keep layer anchors fixed so reversing hover never accumulates drift.
         self.shadow.render(
             window_render_items,
-            origin + shadow_position - self.shadow.rect.position,
+            origin.as_vec2() + shadow_position - self.shadow.rect.position.as_vec2(),
             shadow_alpha,
         );
         if is_pressed {
@@ -159,13 +160,13 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         } else {
             &self.text
         }
-        .render(window_render_items, origin, text_alpha);
+        .render(window_render_items, origin.as_vec2(), text_alpha);
         if is_pressed {
             &self.bullet_pressed
         } else {
             &self.bullet
         }
-        .render(window_render_items, origin, 1.0 / 255.0);
+        .render(window_render_items, origin.as_vec2(), 1.0 / 255.0);
     }
 }
 
@@ -192,9 +193,33 @@ impl ButtonLayer {
         }
     }
 
-    /// Queues this layer with the supplied window origin and opacity.
-    fn render(&self, render_items: &mut WindowRenderItems, origin: IVec2, alpha: f32) {
-        render_items.render_sprite(self.rect.position + origin, self.sprite, self.frame, alpha);
+    /// Queues a decal-alpha layer with a fractional offset and inverse alpha.
+    fn render(&self, render_items: &mut WindowRenderItems, origin: Vec2, alpha: f32) {
+        let Some(sprite) = globals::sprites().get(self.sprite) else {
+            return;
+        };
+        let Some(frame) = sprite.frame(self.frame) else {
+            return;
+        };
+        let Some(texture) = globals::textures().get(sprite.texture) else {
+            return;
+        };
+        let texture_size = texture.size.as_vec2();
+        // Main-menu quads supply black diffuse RGB and their own alpha rather
+        // than the sprite definition's default opacity.
+        let mut mesh = UiMesh::textured_rect(
+            Rect::new(self.rect.position, frame.size()),
+            sprite.texture,
+            frame.top_left.as_vec2() / texture_size,
+            frame.bottom_right.as_vec2() / texture_size,
+            Vec4::new(0.0, 0.0, 0.0, alpha),
+        );
+        // Preserve subpixel shadow travel all the way to the GPU vertices.
+        for vertex in &mut mesh.vertices {
+            vertex.pos = (Vec2::from_array(vertex.pos) + origin).to_array();
+        }
+        mesh.blend_mode = UiBlendMode::MainMenu;
+        render_items.render_mesh(mesh);
     }
 }
 
@@ -203,12 +228,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn layer_alphas_match_original_argb_packing() {
+    fn layer_alphas_preserve_argb_values_and_saturate_faded_shadow() {
         for (progress_ms, shadow_byte, text_byte) in [
             (0.0, 56, 56),
             (125.0, 156, 29),
-            (249.0, 0, 2),
-            (250.0, 0, 1),
+            (249.0, 255, 2),
+            (250.0, 255, 1),
         ] {
             let animation = HoverAnimation { progress_ms };
             assert_eq!(
@@ -216,6 +241,29 @@ mod tests {
                 (shadow_byte as f32 / 255.0, text_byte as f32 / 255.0)
             );
         }
+    }
+
+    #[test]
+    fn shadow_strength_fades_monotonically_through_hover_endpoint() {
+        let mut previous_strength = 1.0;
+        for progress in 0..=250 {
+            let animation = HoverAnimation {
+                progress_ms: progress as f32,
+            };
+            let strength = 1.0 - animation.layer_alphas().0;
+            assert!(strength <= previous_strength);
+            previous_strength = strength;
+        }
+        assert_eq!(previous_strength, 0.0);
+    }
+
+    #[test]
+    fn shadow_position_retains_fractional_travel_near_hover_endpoint() {
+        let animation = HoverAnimation { progress_ms: 249.0 };
+        let text = IVec2::new(30, 5);
+        let shadow = IVec2::new(43, 13);
+        let offset = animation.shadow_position(text, shadow) - text.as_vec2();
+        assert!((offset - Vec2::new(0.052, 0.032)).length() < 0.00001);
     }
 
     #[test]

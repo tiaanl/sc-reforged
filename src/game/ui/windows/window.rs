@@ -349,6 +349,7 @@ fn build_geometry_base_mesh(
         indices,
         texture,
         clip_rect: None,
+        blend_mode: Default::default(),
     })
 }
 

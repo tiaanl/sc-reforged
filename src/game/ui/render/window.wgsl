@@ -42,3 +42,9 @@ fn fragment(vertex: VertexOut) -> @location(0) vec4<f32> {
     let out = base * vertex.color;
     return vec4<f32>(out.rgb, out.a);
 }
+
+@fragment
+fn main_menu_fragment(vertex: VertexOut) -> @location(0) vec4<f32> {
+    let base = textureSample(t, s, vertex.uv);
+    return vec4<f32>(mix(vertex.color.rgb, base.rgb, base.a), vertex.color.a);
+}
