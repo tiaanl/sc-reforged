@@ -15,6 +15,7 @@ mod model_lods;
 mod mtf;
 mod object_templates;
 pub mod parser;
+mod planning_objectives;
 mod terrain_mapping;
 pub mod window_base;
 
@@ -24,6 +25,7 @@ pub use image_defs::*;
 pub use model_lods::*;
 pub use mtf::*;
 pub use object_templates::*;
+pub use planning_objectives::*;
 pub use terrain_mapping::*;
 
 pub fn load_config<C: From<ConfigLines>>(path: impl AsRef<Path>) -> Result<C, AssetError> {

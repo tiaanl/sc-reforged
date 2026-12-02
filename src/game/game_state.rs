@@ -23,8 +23,8 @@ use crate::{
             windows::{
                 actions::WindowManagerAction, bottombar::new_bottombar_window,
                 difficulty_selection::show_difficulty_selection_window,
-                main_menu::new_main_menu_window, window::WindowBuilder,
-                window_manager::WindowLayoutContext,
+                main_menu::new_main_menu_window, mission_planning::new_mission_planning_window,
+                window::WindowBuilder, window_manager::WindowLayoutContext,
             },
         },
         world_layer::WorldLayer,
@@ -54,6 +54,9 @@ impl GameState {
 
         let main_menu_window = new_main_menu_window(&context)?;
         globals::window_manager().push(main_menu_window);
+
+        let mission_planning_window = new_mission_planning_window(&context, "angola")?;
+        globals::window_manager().push(mission_planning_window);
 
         if false {
             let mut test_window =

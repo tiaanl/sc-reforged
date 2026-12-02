@@ -9,3 +9,4 @@ pub mod bottombar;
 pub mod difficulty_selection;
 pub mod help;
 pub mod main_menu;
+pub mod mission_planning;
