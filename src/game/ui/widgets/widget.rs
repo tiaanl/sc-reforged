@@ -1,3 +1,5 @@
+use std::any::Any;
+
 use glam::IVec2;
 
 use crate::game::ui::{
@@ -6,7 +8,7 @@ use crate::game::ui::{
     windows::{window::WindowRenderContext, window_manager_context::WindowManagerContext},
 };
 
-pub trait WidgetBehavior {
+pub trait WidgetBehavior: Any {
     fn on_primary_mouse_down(
         &mut self,
         widget: &mut WidgetCommon,
@@ -121,6 +123,18 @@ impl Widget {
             },
             behavior: Some(behavior),
         }
+    }
+
+    /// Borrows the behavior if it has the concrete type `B`.
+    pub fn behavior<B: WidgetBehavior>(&self) -> Option<&B> {
+        let behavior: &dyn Any = self.behavior.as_deref()?;
+        behavior.downcast_ref::<B>()
+    }
+
+    /// Mutably borrows the behavior if it has the concrete type `B`.
+    pub fn behavior_mut<B: WidgetBehavior>(&mut self) -> Option<&mut B> {
+        let behavior: &mut dyn Any = self.behavior.as_deref_mut()?;
+        behavior.downcast_mut::<B>()
     }
 
     pub fn on_primary_mouse_down(

@@ -140,6 +140,7 @@ impl Window {
         }
     }
 
+    /// Sends a primary click to the topmost widget at the window-local position.
     pub fn on_primary_mouse_down(
         &mut self,
         position: IVec2,
@@ -159,8 +160,7 @@ impl Window {
             return WidgetResult::Ignored;
         }
 
-        let local_position = position - self.common.rect.position;
-        let result = top_level_widget.on_primary_mouse_down(local_position, context);
+        let result = top_level_widget.on_primary_mouse_down(position, context);
 
         if matches!(result, WidgetResult::Capture) {
             self.common.capture_widget = Some(top_level_index);
@@ -218,13 +218,17 @@ impl Window {
         WidgetResult::Ignored
     }
 
+    /// Sends wheel input to the topmost widget at the window-local position.
     pub fn on_mouse_wheel(
         &mut self,
-        _position: IVec2,
-        _wheel_steps: i32,
-        _context: &mut WindowManagerContext,
+        position: IVec2,
+        wheel_steps: i32,
+        context: &mut WindowManagerContext,
     ) -> WidgetResult {
-        WidgetResult::Ignored
+        let Some(index) = self.top_level_input_widget(position) else {
+            return WidgetResult::Ignored;
+        };
+        self.common.widgets[index].on_mouse_wheel(wheel_steps, context)
     }
 
     pub fn update(&mut self, delta: f32) {

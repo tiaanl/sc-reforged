@@ -10,10 +10,12 @@ use crate::game::ui::{
 
 use super::widget::WidgetBehavior;
 
+const TEXT_LINE_HEIGHT: i32 = 15;
+
 pub enum ListBoxItemKind {
     Text {
         font: Font,
-        text: String,
+        lines: Vec<String>,
         color: Option<Vec4>,
     },
 }
@@ -24,21 +26,36 @@ pub struct ListBoxItem {
 }
 
 impl ListBoxItem {
+    /// Creates a single-line text row.
     pub fn text(text: impl Into<String>, font: Font, color: Option<Vec4>) -> Self {
-        let text = text.into();
+        Self::text_lines(vec![text.into()], font, color, 0)
+    }
 
+    /// Creates a row tall enough for all lines and any requested minimum height.
+    pub fn text_lines(
+        lines: Vec<String>,
+        font: Font,
+        color: Option<Vec4>,
+        min_height: i32,
+    ) -> Self {
         Self {
-            height: 15,
-            kind: ListBoxItemKind::Text { font, text, color },
+            height: min_height.max(lines.len().max(1) as i32 * TEXT_LINE_HEIGHT),
+            kind: ListBoxItemKind::Text { font, lines, color },
         }
     }
 
     fn desired_size(&self, window_renderer: &WindowRenderer) -> IVec2 {
         match self.kind {
-            ListBoxItemKind::Text { font, ref text, .. } => IVec2::new(
-                window_renderer.measure_text_width(text.as_bytes(), font),
-                self.height,
-            ),
+            ListBoxItemKind::Text {
+                font, ref lines, ..
+            } => {
+                let width = lines
+                    .iter()
+                    .map(|line| window_renderer.measure_text_width(line.as_bytes(), font))
+                    .max()
+                    .unwrap_or_default();
+                IVec2::new(width, self.height)
+            }
         }
     }
 
@@ -46,9 +63,15 @@ impl ListBoxItem {
         match self.kind {
             ListBoxItemKind::Text {
                 font,
-                ref text,
+                ref lines,
                 color,
-            } => window_render_items.render_text(rect.position, text.as_bytes(), font, color),
+            } => {
+                for (line_index, line) in lines.iter().enumerate() {
+                    let position =
+                        rect.position + IVec2::Y * (line_index as i32 * TEXT_LINE_HEIGHT);
+                    window_render_items.render_text(position, line.as_bytes(), font, color);
+                }
+            }
         }
     }
 }
@@ -58,11 +81,7 @@ pub struct ListBoxWidget {
     items: Vec<ListBoxItem>,
 
     scroll_offset: IVec2,
-    pending_scroll_delta: i32,
-    scroll_step_accumulator: i32,
-
-    /// Calculated during a layout/render pass.
-    content_size: i32,
+    selected_index: Option<usize>,
 
     pub render_panel_background: bool,
     pub force_flat_background: bool,
@@ -87,118 +106,48 @@ impl ListBoxWidget {
         }
     }
 
+    /// Appends a row to the list.
     pub fn add_item(&mut self, item: ListBoxItem) {
         self.items.push(item);
+    }
+
+    /// Replaces all rows and resets the selection and scroll position.
+    pub fn set_items(&mut self, items: Vec<ListBoxItem>) {
+        self.items = items;
+        self.selected_index = None;
+        self.scroll_offset = IVec2::ZERO;
+    }
+
+    /// Returns the index of the selected row.
+    pub fn selected_index(&self) -> Option<usize> {
+        self.selected_index
+    }
+
+    /// Selects the given row, or clears selection if the index is absent or out of bounds.
+    pub fn set_selected_index(&mut self, index: Option<usize>) {
+        self.selected_index = index.filter(|&index| index < self.items.len());
     }
 }
 
 impl WidgetBehavior for ListBoxWidget {
     fn on_primary_mouse_down(
         &mut self,
-        _widget: &mut WidgetCommon,
-        _mouse_position: IVec2,
+        widget: &mut WidgetCommon,
+        mouse_position: IVec2,
         _context: &mut WindowManagerContext,
     ) -> WidgetResult {
-        /*
-        int item_top = 0;
-        int local_y = (mouse_y - widget.rect.top) + m_scroll_offset_y;
-
-        if (m_input_disabled) {
-            return EVENT_HANDLED;
+        if self.input_disabled || self.horizontal || !widget.rect.contains(mouse_position) {
+            return WidgetResult::Ignored;
         }
 
-        // Do not allow this list box to begin a new drag while another drag is active.
-        if (g_window_manager.drag_items.count != 0) {
-            return EVENT_HANDLED;
-        }
-
-        // Iterate items from the visual start of the list.
-        m_item_iter = m_item_tail;
-        if (m_item_tail == NULL) {
-            return EVENT_HANDLED;
-        }
-
-        while (m_item_iter != NULL) {
-            List_Box_Item *item = m_item_iter->item;
-
-            // item->height is the field Ghidra still shows as piVar8[3]
-            if (item_top < local_y && local_y <= item_top + item->height) {
-                break;
+        let mut row_y = mouse_position.y - widget.rect.position.y + self.scroll_offset.y;
+        for (index, item) in self.items.iter().enumerate() {
+            if row_y < item.height {
+                self.set_selected_index(Some(index));
+                return WidgetResult::Handled;
             }
-
-            item_top += item->height;
-            m_item_iter = m_item_iter->prev;
+            row_y -= item.height;
         }
-
-        if (m_item_iter == NULL) {
-            return EVENT_HANDLED;
-        }
-
-        List_Box_Item *clicked_item = m_item_iter->item;
-
-        // Update selection if the clicked item is different.
-        if (clicked_item != m_selected_item) {
-            if (m_selected_item != NULL) {
-                m_selected_item->is_selected = false;
-            }
-
-            m_selected_item = clicked_item;
-            clicked_item->is_selected = true;
-
-            if (m_selection_changed_callback != NULL) {
-                m_selection_changed_callback(m_selection_changed_context);
-            }
-        }
-
-        // Fire the generic "item pressed" callback even if selection did not change.
-        if (m_item_pressed_callback != NULL) {
-            m_item_pressed_callback(m_item_pressed_context);
-        }
-
-        // If the selected item supports dragging, begin a drag operation.
-        if (m_selected_item != NULL &&
-            m_selected_item->can_begin_drag &&
-            g_window_manager.drag_items.count == 0)
-        {
-            m_selected_item->drag_reset_on_start = false;
-
-            g_window_manager.drag_items.push_back(m_selected_item);
-
-            g_window_manager.m_drag_width =
-                widget.rect.right - widget.rect.left;
-
-            g_window_manager.m_drag_offset_x =
-                mouse_x - widget.rect.left;
-
-            g_window_manager.m_drag_offset_y =
-                local_y - item_top;
-        }
-
-        // Optionally dispatch the clicked item's own press handler.
-        if (clicked_item != NULL && m_dispatch_item_press_handler) {
-            clicked_item->On_Primary_Mouse_Down();
-        }
-
-        return EVENT_HANDLED;
-        */
-
-        WidgetResult::Ignored
-    }
-
-    fn on_primary_mouse_up(
-        &mut self,
-        _widget: &mut WidgetCommon,
-        _mouse_position: IVec2,
-        _context: &mut WindowManagerContext,
-    ) -> WidgetResult {
-        /*
-        if (m_selected_item != NULL && !m_input_disabled) {
-            m_selected_item->On_Primary_Mouse_Up();
-        }
-
-        return EVENT_HANDLED;
-        */
-
         WidgetResult::Ignored
     }
 
@@ -208,40 +157,31 @@ impl WidgetBehavior for ListBoxWidget {
         wheel_steps: i32,
         _context: &mut WindowManagerContext,
     ) -> WidgetResult {
-        if self.mouse_wheel_disabled || self.items.is_empty() {
+        if self.mouse_wheel_disabled || self.horizontal {
             return WidgetResult::Ignored;
         }
 
-        let item_height = self.items.first().map(|item| item.height).unwrap_or(0);
-
-        let mut target_scroll =
-            self.scroll_offset.y + self.pending_scroll_delta + item_height * wheel_steps;
-
-        let max_scroll = (self.content_size + widget.rect.size.y) - widget.rect.bottom_right().y;
-
-        if target_scroll > max_scroll {
-            target_scroll = max_scroll;
+        let content_height: i32 = self.items.iter().map(|item| item.height).sum();
+        let max_scroll = (content_height - widget.rect.size.y).max(0);
+        let distance = wheel_steps.saturating_mul(3 * TEXT_LINE_HEIGHT);
+        let target = self
+            .scroll_offset
+            .y
+            .saturating_sub(distance)
+            .clamp(0, max_scroll);
+        if target == self.scroll_offset.y {
+            return WidgetResult::Ignored;
         }
 
-        if target_scroll < 0 {
-            target_scroll = 0;
-        }
-
-        if self.snap_scroll_to_item_extent {
-            self.scroll_offset.y = target_scroll;
-            // self.sync_scrollbar_position();
-        } else {
-            self.pending_scroll_delta = target_scroll - self.scroll_offset.y;
-        }
-
-        WidgetResult::Ignored
+        self.scroll_offset.y = target;
+        WidgetResult::Handled
     }
 
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
         origin: IVec2,
-        delta_time_ms: i32,
+        _delta_time_ms: i32,
         context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
     ) {
@@ -264,34 +204,11 @@ impl WidgetBehavior for ListBoxWidget {
             window_render_items.push_clip_rect(rect);
         }
 
-        // 3. Smoothly consume any pending scroll delta.
-        if self.pending_scroll_delta != 0 {
-            let accumulator = self.scroll_step_accumulator + delta_time_ms;
-            let mut step = accumulator / 8;
-            self.scroll_step_accumulator = accumulator - step * 8;
-
-            if self.pending_scroll_delta < 0 {
-                step = -step;
-                if step < self.pending_scroll_delta {
-                    step = self.pending_scroll_delta;
-                }
-            } else if self.pending_scroll_delta < step {
-                step = self.pending_scroll_delta;
-            }
-
-            self.scroll_offset.y += step;
-            self.pending_scroll_delta -= step;
-            // self.sync_scrollbar_position();
-        }
-
-        // 4. Walk the items and render the ones that are visible.
         let mut item_offset = IVec2::ZERO;
         let scroll_offset = self.scroll_offset;
         let viewport_size = rect.size;
 
-        self.content_size = 0;
-
-        for item in self.items.iter() {
+        for (index, item) in self.items.iter().enumerate() {
             let item_size = item.desired_size(context.window_renderer);
 
             let (stop_now, item_is_visible) = if !self.snap_scroll_to_item_extent {
@@ -315,19 +232,28 @@ impl WidgetBehavior for ListBoxWidget {
 
             if item_is_visible {
                 let draw_position = rect.position + item_offset - scroll_offset;
+                if self.selected_index() == Some(index) {
+                    let width = if self.horizontal {
+                        item_size.x
+                    } else {
+                        rect.size.x
+                    };
+                    window_render_items.render_solid_rect(
+                        Rect::new(draw_position, IVec2::new(width, item_size.y)),
+                        u32_to_color(0xff24435b),
+                    );
+                }
                 item.render(Rect::new(draw_position, item_size), window_render_items);
             }
 
             if self.horizontal {
                 item_offset.x += item_size.x;
-                self.content_size = item_offset.x;
             } else {
                 item_offset.y += item_size.y;
-                self.content_size = item_offset.y;
             }
         }
 
-        // 5. Restore renderer state if we enabled clipping.
+        // Restore renderer state if we enabled clipping.
         if !self.snap_scroll_to_item_extent {
             window_render_items.pop_clip_rect();
         }
