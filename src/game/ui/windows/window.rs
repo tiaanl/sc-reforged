@@ -124,9 +124,9 @@ impl Window {
         self.common.rect.contains(position)
     }
 
-    pub fn on_resize(&mut self, logical_size: IVec2) {
+    pub fn on_resize(&mut self, size: IVec2) {
         if let Some(window_base) = &self.common.window_base {
-            let layout_context = WindowLayoutContext::from_logical_size(logical_size);
+            let layout_context = WindowLayoutContext::new(size);
             self.common.rect = window_base.resolve_layout_rect(&layout_context);
 
             if let Err(error) =

@@ -24,7 +24,7 @@ pub struct WindowLayoutContext {
 }
 
 impl WindowLayoutContext {
-    pub fn from_logical_size(size: IVec2) -> Self {
+    pub fn new(size: IVec2) -> Self {
         Self {
             screen_dx: size.x,
             screen_dy: size.y,
