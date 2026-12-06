@@ -1,6 +1,7 @@
 pub mod geometries;
 pub mod render;
 pub mod widgets;
+pub mod window_bases;
 pub mod windows;
 
 mod rect;

@@ -1,25 +1,15 @@
-use std::{
-    path::PathBuf,
-    sync::{Arc, Mutex},
-};
-
-use ahash::HashMap;
 use glam::IVec2;
 use winit::event::MouseButton;
 
 use crate::{
     engine::{
-        assets::AssetError,
         input::InputEvent,
         renderer::{RenderContext, RenderTarget},
     },
-    game::{
-        config::{load_config, window_base::WindowBase},
-        ui::{
-            WidgetResult,
-            render::window_renderer::{WindowRenderItems, WindowRenderer},
-            windows::{window::Window, window_manager_context::WindowManagerContext},
-        },
+    game::ui::{
+        WidgetResult,
+        render::window_renderer::{WindowRenderItems, WindowRenderer},
+        windows::{window::Window, window_manager_context::WindowManagerContext},
     },
 };
 
@@ -50,9 +40,8 @@ impl WindowLayoutContext {
     }
 }
 
+#[derive(Default)]
 pub struct WindowManager {
-    window_bases: Mutex<HashMap<String, Arc<WindowBase>>>,
-
     window_render_items_cache: WindowRenderItems,
 
     pub window_manager_context: WindowManagerContext,
@@ -71,48 +60,8 @@ pub struct WindowManager {
     secondary_button_down: bool,
 }
 
-impl Default for WindowManager {
-    fn default() -> Self {
-        Self {
-            window_bases: Mutex::new(HashMap::default()),
-
-            window_render_items_cache: WindowRenderItems::default(),
-
-            window_manager_context: WindowManagerContext::default(),
-
-            windows: Vec::default(),
-            modal_window: None,
-
-            mouse_position: None,
-            primary_button_down: false,
-            secondary_button_down: false,
-        }
-    }
-}
-
 impl WindowManager {
     pub const UI_SIZE: IVec2 = IVec2::new(640, 480);
-
-    pub fn get_window_base(&self, name: &str) -> Result<Arc<WindowBase>, AssetError> {
-        if let Some(def) = self.window_bases.lock().unwrap().get(name).cloned() {
-            return Ok(def);
-        }
-
-        let path = PathBuf::from("config")
-            .join("window_bases")
-            .join(name)
-            .with_extension("txt");
-
-        let loaded: Arc<WindowBase> = Arc::new(load_config(&path)?);
-
-        let mut defs = self.window_bases.lock().unwrap();
-        let def = defs
-            .entry(name.to_string())
-            .or_insert_with(|| Arc::clone(&loaded))
-            .clone();
-
-        Ok(def)
-    }
 
     /// Clear all windows.
     pub fn clear(&mut self) {

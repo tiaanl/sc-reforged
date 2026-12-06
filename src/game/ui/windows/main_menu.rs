@@ -123,7 +123,7 @@ impl WindowBehavior for MainMenuBehavior {
 }
 
 pub fn new_main_menu_window(context: &WindowLayoutContext) -> Result<Window, AssetError> {
-    let window_base = globals::window_manager().get_window_base("main_menu")?;
+    let window_base = globals::window_bases().get("main_menu")?;
 
     let rect = window_base.resolve_layout_rect(context);
 

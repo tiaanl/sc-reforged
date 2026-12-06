@@ -12,12 +12,13 @@ use crate::{
         assets::{images::Images, models::Models, motions::Motions, sprites::Sprites},
         file_system::FileSystem,
         render::textures::Textures,
-        ui::windows::window_manager::WindowManager,
+        ui::{window_bases::WindowBases, windows::window_manager::WindowManager},
     },
 };
 
 static GPU: OnceLock<Gpu> = OnceLock::new();
 static FILE_SYSTEM: OnceLock<FileSystem> = OnceLock::new();
+static WINDOW_BASES: OnceLock<WindowBases> = OnceLock::new();
 static IMAGES: OnceLock<Images> = OnceLock::new();
 static MODELS: OnceLock<Models> = OnceLock::new();
 static MOTIONS: OnceLock<Motions> = OnceLock::new();
@@ -28,6 +29,7 @@ static WINDOW_MANAGER: OnceLock<SendWrapper<RefCell<WindowManager>>> = OnceLock:
 pub fn init(root_dir: impl AsRef<Path>, gpu: Gpu) -> Result<(), Box<dyn std::error::Error>> {
     let _ = GPU.set(gpu);
     let _ = FILE_SYSTEM.set(FileSystem::new(root_dir)?);
+    let _ = WINDOW_BASES.set(WindowBases::new()?);
     let _ = IMAGES.set(Images::default());
     let _ = MODELS.set(Models::default());
     let _ = MOTIONS.set(Motions::default());
@@ -44,6 +46,10 @@ pub fn gpu() -> &'static Gpu {
 
 pub fn file_system() -> &'static FileSystem {
     FILE_SYSTEM.get().unwrap()
+}
+
+pub fn window_bases() -> &'static WindowBases {
+    WINDOW_BASES.get().unwrap()
 }
 
 pub fn images() -> &'static Images {

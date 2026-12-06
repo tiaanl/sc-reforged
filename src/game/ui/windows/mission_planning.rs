@@ -40,7 +40,7 @@ pub fn new_mission_planning_window(
             .join("planning_objectives.txt"),
     )?;
 
-    let window_base = globals::window_manager().get_window_base("mission_planning")?;
+    let window_base = globals::window_bases().get("mission_planning")?;
 
     let rect = window_base.resolve_layout_rect(context);
 
