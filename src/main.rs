@@ -126,13 +126,7 @@ impl ApplicationHandler for App {
                         let size = UVec2::new(width, height);
 
                         render_window.resize(&globals::gpu().device, size);
-                        game_state.resize(size, render_window.desc().scale_factor);
-
-                        render_window.request_redraw();
-                    }
-
-                    WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                        game_state.resize(render_window.desc().size, scale_factor as f32);
+                        game_state.resize(size);
 
                         render_window.request_redraw();
                     }

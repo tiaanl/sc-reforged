@@ -13,10 +13,6 @@ pub struct SurfaceDesc {
     pub size: UVec2,
     /// Texture format used by the surface.
     pub format: wgpu::TextureFormat,
-    /// Logical-to-physical pixel ratio reported by the OS (1.0 on most
-    /// displays, 2.0 on macOS Retina). Used by the UI layer to map between
-    /// physical events / framebuffer and logical (DPI-independent) UI coords.
-    pub scale_factor: f32,
 }
 
 /// The window we present to, along with everything needed to rebuild its
@@ -108,7 +104,6 @@ impl RenderWindow {
         SurfaceDesc {
             size: UVec2::new(self.surface_config.width, self.surface_config.height),
             format: self.surface_config.format,
-            scale_factor: self.window.scale_factor() as f32,
         }
     }
 

@@ -89,16 +89,18 @@ impl GameState {
         })
     }
 
-    pub fn resize(&mut self, size: UVec2, scale_factor: f32) {
+    /// Updates the world and UI for the new framebuffer size.
+    pub fn resize(&mut self, size: UVec2) {
         self.surface_size = size;
         if let Some(world_layer) = &mut self.world_layer {
             world_layer.resize(size);
         }
-        globals::window_manager().resize(size, scale_factor, &mut self.window_renderer);
+        globals::window_manager().resize(size, &mut self.window_renderer);
     }
 
+    /// Dispatches input to the UI and forwards unconsumed events to the world.
     pub fn input(&mut self, event: &InputEvent) {
-        let ui_consumed = globals::window_manager().input(event, &self.window_renderer);
+        let ui_consumed = globals::window_manager().input(event);
 
         // TODO: This shouldn't reach into window manager's internals.
         let mut actions =
@@ -163,7 +165,7 @@ impl GameState {
         let sim = SimWorld::new(campaign_def)?;
 
         globals::window_manager().clear();
-        globals::window_manager().set_ui_mode(UiMode::Native, &mut self.window_renderer);
+        self.window_renderer.set_ui_mode(UiMode::Dynamic);
         self.world_layer = Some(WorldLayer::new(self.surface_size, self.surface_format, sim));
         self.spawn_game_ui()?;
 

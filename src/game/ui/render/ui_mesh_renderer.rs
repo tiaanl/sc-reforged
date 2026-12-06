@@ -16,7 +16,7 @@ use crate::{
     },
 };
 
-/// A single UI vertex in logical UI coordinates.
+/// A single UI vertex in top-left framebuffer pixel coordinates.
 #[derive(Clone, Copy, Debug, bytemuck::NoUninit)]
 #[repr(C)]
 pub struct UiVertex {
@@ -121,7 +121,7 @@ pub struct UiMeshRenderer {
     main_menu_pipeline: wgpu::RenderPipeline,
     vertices_buffer: GrowingBuffer<UiVertex>,
     indices_buffer: GrowingBuffer<u32>,
-    new_size: Option<UVec2>,
+    viewport_size: UVec2,
     viewport_buffer: wgpu::Buffer,
     viewport_bind_group: wgpu::BindGroup,
     texture_bind_group_layout: wgpu::BindGroupLayout,
@@ -275,7 +275,7 @@ impl UiMeshRenderer {
             main_menu_pipeline,
             vertices_buffer,
             indices_buffer,
-            new_size: None,
+            viewport_size: surface.size,
             viewport_buffer,
             viewport_bind_group,
             texture_bind_group_layout,
@@ -289,11 +289,6 @@ impl UiMeshRenderer {
         self.solid_white_texture
     }
 
-    /// Queues a viewport resize to be applied the next time meshes are submitted.
-    pub fn resize(&mut self, size: UVec2) {
-        self.new_size = Some(size);
-    }
-
     /// Uploads the provided meshes and renders them in order.
     pub fn submit(
         &mut self,
@@ -301,8 +296,10 @@ impl UiMeshRenderer {
         render_target: &RenderTarget,
         meshes: &[UiMesh],
     ) {
-        if let Some(new_size) = self.new_size.take() {
-            let viewport = gpu::Viewport::from(new_size);
+        // Match the projection and scissor coordinates to the same framebuffer.
+        if self.viewport_size != render_target.size {
+            self.viewport_size = render_target.size;
+            let viewport = gpu::Viewport::from(self.viewport_size);
 
             globals::gpu().queue.write_buffer(
                 &self.viewport_buffer,

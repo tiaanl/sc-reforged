@@ -17,7 +17,7 @@ use crate::{
         config::{load_config, window_base::WindowBase},
         ui::{
             WidgetResult,
-            render::window_renderer::{UiMode, WindowRenderItems, WindowRenderer},
+            render::window_renderer::{WindowRenderItems, WindowRenderer},
             windows::{window::Window, window_manager_context::WindowManagerContext},
         },
     },
@@ -156,37 +156,20 @@ impl WindowManager {
         self.update_hover();
     }
 
-    pub fn resize(
-        &mut self,
-        size: glam::UVec2,
-        scale_factor: f32,
-        window_renderer: &mut WindowRenderer,
-    ) {
-        window_renderer.resize(size, scale_factor);
-        self.notify_layout_changed(window_renderer);
-    }
-
-    /// Switches the renderer's UI mode and re-lays out every window if the UI
-    /// size moved as a result.
-    pub fn set_ui_mode(&mut self, ui_mode: UiMode, window_renderer: &mut WindowRenderer) {
-        if window_renderer.set_ui_mode(ui_mode).is_some() {
-            self.notify_layout_changed(window_renderer);
-        }
-    }
-
-    fn notify_layout_changed(&mut self, window_renderer: &WindowRenderer) {
-        let ui_size = window_renderer.ui_size().as_ivec2();
+    /// Updates the UI dimensions and re-lays out windows after a framebuffer resize.
+    pub fn resize(&mut self, size: glam::UVec2, window_renderer: &mut WindowRenderer) {
+        window_renderer.resize(size);
         for window in self.windows.iter_mut() {
-            window.on_resize(ui_size);
+            window.on_resize(size.as_ivec2());
         }
         self.update_hover();
     }
 
-    pub fn input(&mut self, event: &InputEvent, window_renderer: &WindowRenderer) -> bool {
+    /// Dispatches input in framebuffer pixel coordinates and reports whether the UI consumed it.
+    pub fn input(&mut self, event: &InputEvent) -> bool {
         match *event {
             InputEvent::MouseMove(position) => {
-                self.mouse_position =
-                    Some(window_renderer.physical_to_ui_position(position.as_ivec2()));
+                self.mouse_position = Some(position.as_ivec2());
                 self.update_hover();
 
                 self.modal_window.is_some()
