@@ -57,7 +57,8 @@ impl Inner {
         let color = GeometryTarget::new("color", size, GeometryBuffer::COLOR_FORMAT);
         let oit_accumulation =
             GeometryTarget::new("color", size, GeometryBuffer::OIT_ACCUMULATION_FORMAT);
-        let oit_revealage = GeometryTarget::new("color", size, GeometryBuffer::OIT_REVEALAGE_FORMAT);
+        let oit_revealage =
+            GeometryTarget::new("color", size, GeometryBuffer::OIT_REVEALAGE_FORMAT);
 
         let bind_group = globals::gpu()
             .device

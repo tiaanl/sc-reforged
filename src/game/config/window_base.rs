@@ -85,22 +85,63 @@ impl Default for IVar {
     }
 }
 
+/// Optional sprite information attached to a [`ButtonAdvice`].
+///
+/// When present, the button is drawn with frames from one of the interface
+/// sprites (slot 0 is `merc_panel`, slots 1.. are `interface_elements_<n>`).
+/// Without it the button falls back to a plain text button.
 #[derive(Debug)]
 pub struct ButtonAdviceSprite {
+    /// Index into the interface sprite table. Only indices in `0..20` are
+    /// valid; anything else means the button has no sprite.
     pub as_3d_index: i32,
+    /// Frame drawn while the button is in its normal (unpressed) state. Also
+    /// referred to as the "top" frame.
     pub unpressed: i32,
+    /// Frame drawn while the button is held down. Also referred to as the
+    /// "bottom" frame. Sprite scroll bars use this frame for their thumb.
     pub pressed: i32,
+    /// Middle frame. Parsed but not used when building regular buttons.
     pub middle: i32,
 }
 
+/// Named layout hint for a widget inside a window, defined with
+/// `DEFINE_BUTTON_ADVICE` in a window base file.
+///
+/// Window code looks advices up by id to place its widgets, so the layout
+/// lives in data rather than in code. Despite the name, an advice is used for
+/// more than buttons: ids prefixed with `b_` are usually buttons (e.g.
+/// `b_obj_scrl_up`) and ids prefixed with `r_` are plain rectangles for areas
+/// such as text displays or list boxes (e.g. `r_obj_display`).
+///
+/// The rectangle is in window base coordinates; when the window base scales to
+/// full screen, it is scaled from the base dimensions to the screen size.
 #[derive(Debug)]
 pub struct ButtonAdvice {
+    /// Name used by window code to look up this advice.
     pub id: String,
+    /// Left edge of the widget.
     pub x: Atom,
+    /// Top edge of the widget.
     pub y: Atom,
+    /// Width of the widget.
     pub dx: Atom,
+    /// Height of the widget.
     pub dy: Atom,
+    /// Sprite used to draw the widget, if any.
     pub sprite: Option<ButtonAdviceSprite>,
+}
+
+impl ButtonAdvice {
+    pub fn resolve_rect(&self, window_base: &WindowBase, context: &WindowLayoutContext) -> Option<Rect> {
+        let x = window_base.resolve(&self.x, context)?;
+        let y = window_base.resolve(&self.y, context)?;
+
+        let dx = window_base.resolve(&self.dx, context)?;
+        let dy = window_base.resolve(&self.dy, context)?;
+
+        Some(Rect::new(IVec2::new(x, y), IVec2::new(dx, dy)))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -193,15 +234,9 @@ impl WindowBase {
     }
 
     pub fn resolve_button_advice(&self, name: &str, context: &WindowLayoutContext) -> Option<Rect> {
-        let advice = self.button_advices.get(name)?;
-
-        let x = self.resolve(&advice.x, context)?;
-        let y = self.resolve(&advice.y, context)?;
-
-        let dx = self.resolve(&advice.dx, context)?;
-        let dy = self.resolve(&advice.dy, context)?;
-
-        Some(Rect::new(IVec2::new(x, y), IVec2::new(dx, dy)))
+        self.button_advices
+            .get(name)
+            .and_then(|advice| advice.resolve_rect(self, context))
     }
 
     pub fn resolve_ivar(&self, ivar: &IVar, context: &WindowLayoutContext) -> Option<i32> {

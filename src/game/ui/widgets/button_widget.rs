@@ -5,6 +5,7 @@ use crate::{
     game::{
         assets::sprites::Sprite3d,
         config::window_base::WindowBase,
+        globals,
         ui::{
             Rect,
             render::window_renderer::WindowRenderItems,
@@ -46,9 +47,20 @@ pub fn create_button_widget(
     // callback:
     context: &WindowLayoutContext,
 ) -> Widget {
-    let rect = window_base
-        .resolve_button_advice(advice, context)
-        .unwrap_or(Rect::new(IVec2::splat(4), IVec2::ZERO));
+    let mut rect = None;
+
+    if let Some(advice) = window_base.button_advices.get(advice) {
+        rect = advice.resolve_rect(window_base, context);
+        let sequence = advice
+            .sprite
+            .as_ref()
+            .map(|sprite| sprite.as_3d_index)
+            .unwrap_or(20);
+        let _sprite = if (0..20).contains(&sequence) { 0 } else { 1 };
+    }
+
+    let rect = rect.unwrap_or(Rect::new(IVec2::splat(4), IVec2::ZERO));
+
     /*
     Button_Advice* advice = base ? base->Get_Button_Advice(Hash_String(advice_name)) : NULL;
     i32 sequence = advice ? advice->m_sequence_index : 20;
