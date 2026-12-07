@@ -192,6 +192,18 @@ impl WindowBase {
         }
     }
 
+    pub fn resolve_button_advice(&self, name: &str, context: &WindowLayoutContext) -> Option<Rect> {
+        let advice = self.button_advices.get(name)?;
+
+        let x = self.resolve(&advice.x, context)?;
+        let y = self.resolve(&advice.y, context)?;
+
+        let dx = self.resolve(&advice.dx, context)?;
+        let dy = self.resolve(&advice.dy, context)?;
+
+        Some(Rect::new(IVec2::new(x, y), IVec2::new(dx, dy)))
+    }
+
     pub fn resolve_ivar(&self, ivar: &IVar, context: &WindowLayoutContext) -> Option<i32> {
         let mut value = self.resolve(&ivar.atom, context)?;
         for adjustment in ivar.adjustments.iter() {

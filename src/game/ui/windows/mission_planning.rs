@@ -1,16 +1,14 @@
 use std::{path::PathBuf, sync::Arc};
 
-use glam::IVec2;
-
 use crate::{
     engine::assets::AssetError,
     game::{
         config::{PlanningObjectives, load_config},
         globals,
         ui::{
-            Rect,
             render::window_renderer::Font,
             widgets::{
+                button_widget::create_button_widget,
                 list_box::{ListBoxItem, ListBoxWidget},
                 widget::Widget,
             },
@@ -47,17 +45,11 @@ pub fn new_mission_planning_window(
     let window = WindowBuilder::new(rect)
         .with_window_base(Arc::clone(&window_base), context)
         .build(|common| {
-            if let Some(objective_list_rect) = common.window_base.as_ref().and_then(|wb| {
-                let advice = wb.button_advices.get("r_obj_display")?;
-
-                let x = wb.resolve(&advice.x, context)?;
-                let y = wb.resolve(&advice.y, context)?;
-
-                let dx = wb.resolve(&advice.dx, context)?;
-                let dy = wb.resolve(&advice.dy, context)?;
-
-                Some(Rect::new(IVec2::new(x, y), IVec2::new(dx, dy)))
-            }) {
+            if let Some(objective_list_rect) = common
+                .window_base
+                .as_ref()
+                .and_then(|wb| wb.resolve_button_advice("r_obj_display", context))
+            {
                 let mut behavior = ListBoxWidget::vertical();
                 behavior.set_items(
                     planning_objectives
@@ -79,6 +71,19 @@ pub fn new_mission_planning_window(
             } else {
                 tracing::warn!("Button advice r_obj_display not found");
             }
+
+            {
+                // Launch button.
+                if let Some(ref wb) = common.window_base {
+                    common.widgets.push(create_button_widget(
+                        wb.as_ref(),
+                        "b_goto_campaign",
+                        None,
+                        context,
+                    ))
+                }
+            }
+
             Ok(MissionPlanningBehavior {
                 planning_objectives,
             })
