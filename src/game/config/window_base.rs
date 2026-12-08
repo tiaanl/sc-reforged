@@ -133,7 +133,11 @@ pub struct ButtonAdvice {
 }
 
 impl ButtonAdvice {
-    pub fn resolve_rect(&self, window_base: &WindowBase, context: &WindowLayoutContext) -> Option<Rect> {
+    pub fn resolve_rect(
+        &self,
+        window_base: &WindowBase,
+        context: &WindowLayoutContext,
+    ) -> Option<Rect> {
         let x = window_base.resolve(&self.x, context)?;
         let y = window_base.resolve(&self.y, context)?;
 
@@ -369,19 +373,6 @@ impl From<ConfigLines> for WindowBase {
                 "WINDOW_BASE_RENDER_DY" => result.render_dy = line.param(0),
 
                 "DEFINE_BUTTON_ADVICE" => {
-                    // DEFINE_BUTTON_ADVICE
-                    //   <string_id>
-                    //   <@i.x>
-                    //   <@i.y>
-                    //   <@i.dx>
-                    //   <@i.dy>
-                    //   [
-                    //     <@i.as3d index>
-                    //     <@i.unpressed/top frame>
-                    //     <@i.pressed/bottom frame>
-                    //     <@i.middle frame>
-                    //   ]
-
                     let sprite = line.maybe_param(5).map(|index| ButtonAdviceSprite {
                         as_3d_index: index,
                         unpressed: line.param(6),

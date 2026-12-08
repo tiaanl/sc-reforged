@@ -12,7 +12,10 @@ use crate::{
         assets::{images::Images, models::Models, motions::Motions, sprites::Sprites},
         file_system::FileSystem,
         render::textures::Textures,
-        ui::{window_bases::WindowBases, windows::window_manager::WindowManager},
+        ui::{
+            interface_textures::InterfaceTextures, window_bases::WindowBases,
+            windows::window_manager::WindowManager,
+        },
     },
 };
 
@@ -24,6 +27,7 @@ static MODELS: OnceLock<Models> = OnceLock::new();
 static MOTIONS: OnceLock<Motions> = OnceLock::new();
 static TEXTURES: OnceLock<Textures> = OnceLock::new();
 static SPRITES: OnceLock<Sprites> = OnceLock::new();
+static INTERFACE_TEXTURES: OnceLock<InterfaceTextures> = OnceLock::new();
 static WINDOW_MANAGER: OnceLock<SendWrapper<RefCell<WindowManager>>> = OnceLock::new();
 
 pub fn init(root_dir: impl AsRef<Path>, gpu: Gpu) -> Result<(), Box<dyn std::error::Error>> {
@@ -35,6 +39,7 @@ pub fn init(root_dir: impl AsRef<Path>, gpu: Gpu) -> Result<(), Box<dyn std::err
     let _ = MOTIONS.set(Motions::default());
     let _ = TEXTURES.set(Textures::default());
     let _ = SPRITES.set(Sprites::default());
+    let _ = INTERFACE_TEXTURES.set(InterfaceTextures::new(images(), textures(), sprites())?);
     let _ = WINDOW_MANAGER.set(SendWrapper::new(RefCell::new(WindowManager::default())));
 
     Ok(())
@@ -70,6 +75,10 @@ pub fn textures() -> &'static Textures {
 
 pub fn sprites() -> &'static Sprites {
     SPRITES.get().unwrap()
+}
+
+pub fn interface_textures() -> &'static InterfaceTextures {
+    INTERFACE_TEXTURES.get().unwrap()
 }
 
 pub fn window_manager() -> RefMut<'static, WindowManager> {

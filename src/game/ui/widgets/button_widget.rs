@@ -23,14 +23,65 @@ use crate::{
 
 use super::widget::WidgetCommon;
 
+/// Size used for a button whose sprite could not be resolved.
+const DEFAULT_BUTTON_SIZE: IVec2 = IVec2::new(64, 32);
+
+/// Sprite art for a [`ButtonWidgetBehavior`], with the frame to draw in each
+/// button state.
 pub struct ButtonSprite {
+    /// Interface sprite the frames are taken from.
     pub sprite: Handle<Sprite3d>,
-    pub normal_frame: usize,
-    pub pressed_frame: usize,
-    pub disabled_frame: usize,
-    pub hover_frame: usize,
+    /// Frame drawn in the normal state. `None` draws nothing in that state.
+    pub normal_frame: Option<usize>,
+    /// Frame drawn while the button is held down. `None` draws nothing.
+    pub pressed_frame: Option<usize>,
+    /// Frame drawn while the button is disabled. `None` draws nothing.
+    pub disabled_frame: Option<usize>,
+    /// Frame drawn while the mouse is over the button. `None` falls back to
+    /// the normal frame.
+    pub hover_frame: Option<usize>,
+    /// Size of the pressed frame , used as the button size when the advice
+    /// doesn't specify one.
     pub size: IVec2,
+    /// Skip drawing the sprite entirely.
     pub hidden: bool,
+}
+
+impl ButtonSprite {
+    /// Builds a button sprite from the frame indices of a button advice.
+    ///
+    /// Frame indices that don't name a frame of `sprite` (including `-1`) are
+    /// set to `None`, so nothing is drawn in that state. The size is taken
+    /// from the pressed frame, or is 64x32 without one.
+    pub fn new(
+        handle: Handle<Sprite3d>,
+        sprite: &Sprite3d,
+        normal_frame: i32,
+        pressed_frame: i32,
+    ) -> Self {
+        let frame_index = |index: i32| {
+            usize::try_from(index)
+                .ok()
+                .filter(|&i| i < sprite.frames.len())
+        };
+
+        let normal_frame = frame_index(normal_frame);
+        let pressed_frame = frame_index(pressed_frame);
+
+        let size = pressed_frame
+            .and_then(|i| sprite.frame(i))
+            .map_or(DEFAULT_BUTTON_SIZE, |frame| frame.size());
+
+        Self {
+            sprite: handle,
+            normal_frame,
+            pressed_frame,
+            disabled_frame: None,
+            hover_frame: None,
+            size,
+            hidden: false,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -40,6 +91,14 @@ pub struct ButtonWidgetBehavior {
     pub sprite: Option<ButtonSprite>,
 }
 
+/// Creates a button laid out by the button advice named `advice` in
+/// `window_base`.
+///
+/// If the advice names an interface sprite, the button is drawn with that
+/// sprite. Otherwise it is a text button captioned "Bad AS3D" until the caller
+/// sets its own text.
+/// Without an advice the button is placed at `(4, 4)`. A zero width or height
+/// is replaced with the sprite's frame size, or 64x32 without a sprite.
 pub fn create_button_widget(
     window_base: &WindowBase,
     advice: &str,
@@ -47,48 +106,50 @@ pub fn create_button_widget(
     // callback:
     context: &WindowLayoutContext,
 ) -> Widget {
-    let mut rect = None;
+    let advice = window_base.button_advices.get(advice);
 
-    if let Some(advice) = window_base.button_advices.get(advice) {
-        rect = advice.resolve_rect(window_base, context);
-        let sequence = advice
-            .sprite
-            .as_ref()
-            .map(|sprite| sprite.as_3d_index)
-            .unwrap_or(20);
-        let _sprite = if (0..20).contains(&sequence) { 0 } else { 1 };
+    let rect = advice
+        .and_then(|advice| advice.resolve_rect(window_base, context))
+        .unwrap_or(Rect::new(IVec2::splat(4), IVec2::ZERO));
+
+    let advice_sprite = advice.and_then(|advice| advice.sprite.as_ref());
+
+    let sprite = advice_sprite
+        .and_then(|s| {
+            // Negative or out of range indices mean the button has no sprite.
+            let index = usize::try_from(s.as_3d_index).ok()?;
+            let handle = globals::interface_textures().sprite(index)?;
+            let sprite = globals::sprites().get(handle)?;
+            Some((handle, sprite, s))
+        })
+        .ok_or("Bad AS3D")
+        .map(|(handle, sprite, s)| ButtonSprite::new(handle, sprite, s.unpressed, s.pressed));
+
+    let (sprite, text) = match sprite {
+        Ok(sprite) => (Some(sprite), String::new()),
+        Err(text) => (None, text.to_string()),
+    };
+
+    let default_size = sprite
+        .as_ref()
+        .map_or(DEFAULT_BUTTON_SIZE, |sprite| sprite.size);
+
+    let mut rect = rect;
+    if rect.size.x == 0 {
+        rect.size.x = default_size.x;
     }
-
-    let rect = rect.unwrap_or(Rect::new(IVec2::splat(4), IVec2::ZERO));
-
-    /*
-    Button_Advice* advice = base ? base->Get_Button_Advice(Hash_String(advice_name)) : NULL;
-    i32 sequence = advice ? advice->m_sequence_index : 20;
-    Anim_Sprite_3D* sprite =
-        sequence >= 0 && sequence < 20 ? g_interface_textures->Get_Sprite(sequence) : NULL;
-    Button_Widget* button = new Button_Widget(
-        advice ? advice->m_left : 4, advice ? advice->m_top : 4, advice ? advice->m_right : 0,
-        advice ? advice->m_bottom : 0, sprite, advice ? advice->m_unpressed_frame : -1,
-        advice ? advice->m_pressed_frame : -1, event_code, CAPTION_MODE_CUSTOM_TEXT, 0, callback,
-        context);
-    if (advice) {
-      button->m_left = advice->m_offset_x;
-      button->m_top = advice->m_offset_y;
-      if (sprite && advice->m_unknown_24 >= 0 && advice->m_unknown_24 < sprite->m_frame_count) {
-        button->m_disabled_frame = advice->m_unknown_24;
-      }
-      if (sprite && advice->m_unknown_28 >= 0 && advice->m_unknown_28 < sprite->m_frame_count) {
-        button->m_hover_frame = advice->m_unknown_28;
-      }
+    if rect.size.y == 0 {
+        rect.size.y = default_size.y;
     }
-    return button;
-    */
 
     Widget::new(
         rect,
         Box::new(ButtonWidgetBehavior {
-            text_button: TextButtonBehavior::default(),
-            sprite: None,
+            text_button: TextButtonBehavior {
+                text,
+                ..Default::default()
+            },
+            sprite,
         }),
     )
 }
