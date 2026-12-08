@@ -80,7 +80,21 @@ pub fn new_mission_planning_window(
                         "b_goto_campaign",
                         None,
                         context,
-                    ))
+                    ));
+
+                    common.widgets.push(create_button_widget(
+                        wb.as_ref(),
+                        "b_goto_hr",
+                        None,
+                        context,
+                    ));
+
+                    common.widgets.push(create_button_widget(
+                        wb.as_ref(),
+                        "b_goto_equip",
+                        None,
+                        context,
+                    ));
                 }
             }
 

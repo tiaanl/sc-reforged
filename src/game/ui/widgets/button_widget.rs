@@ -217,12 +217,40 @@ impl WidgetBehavior for ButtonWidgetBehavior {
         window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
     ) {
-        self.text_button.render(
-            widget,
-            origin,
-            delta_time_ms,
-            window_render_context,
-            window_render_items,
-        )
+        let Some(ref sprite) = self.sprite else {
+            self.text_button.render(
+                widget,
+                origin,
+                delta_time_ms,
+                window_render_context,
+                window_render_items,
+            );
+            return;
+        };
+
+        if sprite.hidden {
+            return;
+        }
+
+        let frame_index = if self.text_button.is_disabled {
+            sprite.disabled_frame
+        } else if self.text_button.is_pressed {
+            sprite.pressed_frame
+        } else if widget.hovered {
+            sprite.hover_frame
+        } else {
+            sprite.normal_frame
+        };
+
+        let Some(frame_index) = frame_index else {
+            return;
+        };
+
+        window_render_items.render_sprite(
+            widget.rect.position + origin,
+            sprite.sprite,
+            frame_index,
+            1.0,
+        );
     }
 }
