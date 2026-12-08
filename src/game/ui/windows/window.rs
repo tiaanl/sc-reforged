@@ -279,6 +279,11 @@ fn populate_geometries(
                         .with_extension("jpg"),
                 )?;
 
+                let Some(image_size) = globals::images().get(image).map(|image| image.size) else {
+                    tracing::warn!("Frame JPG image could not be loaded");
+                    continue;
+                };
+
                 let Some(texture) = globals::textures().create_from_image(image) else {
                     tracing::warn!("Frame JPG texture could not be loaded");
                     continue;
@@ -286,7 +291,7 @@ fn populate_geometries(
 
                 geometries.tiled.push(GeometryTiled {
                     texture,
-                    size: *dimensions,
+                    size: dimensions.min(image_size.as_ivec2()),
                 });
             }
 
