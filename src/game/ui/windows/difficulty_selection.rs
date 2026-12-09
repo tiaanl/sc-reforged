@@ -94,7 +94,7 @@ pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
             })),
         };
 
-        window.common.widgets.push(easy_button);
+        window.common.push_widget(easy_button);
     };
 
     add_button(

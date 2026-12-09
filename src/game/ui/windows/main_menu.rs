@@ -243,8 +243,7 @@ pub fn new_main_menu_window(context: &WindowLayoutContext) -> Result<Window, Ass
 
         window
             .common
-            .widgets
-            .push(create_main_menu_button(pos, bullet, text, shadow, action));
+            .push_widget(create_main_menu_button(pos, bullet, text, shadow, action));
     }
 
     Ok(window)

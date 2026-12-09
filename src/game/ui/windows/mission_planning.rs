@@ -67,43 +67,43 @@ pub fn new_mission_planning_window(
                 );
                 behavior.set_selected_index(Some(0));
                 let objective_list = Widget::new(objective_list_rect, Box::new(behavior));
-                common.widgets.push(objective_list);
+                common.push_widget(objective_list);
             } else {
                 tracing::warn!("Button advice r_obj_display not found");
             }
 
             {
                 // Launch button.
-                if let Some(ref wb) = common.window_base {
-                    common.widgets.push(create_button_widget(
+                if let Some(wb) = common.window_base.clone() {
+                    common.push_widget(create_button_widget(
                         wb.as_ref(),
                         "b_goto_campaign",
                         None,
                         context,
                     ));
 
-                    common.widgets.push(create_button_widget(
+                    common.push_widget(create_button_widget(
                         wb.as_ref(),
                         "b_goto_hr",
                         None,
                         context,
                     ));
 
-                    common.widgets.push(create_button_widget(
+                    common.push_widget(create_button_widget(
                         wb.as_ref(),
                         "b_goto_equip",
                         None,
                         context,
                     ));
 
-                    common.widgets.push(create_button_widget(
+                    common.push_widget(create_button_widget(
                         wb.as_ref(),
                         "b_obj_scrl_up",
                         None,
                         context,
                     ));
 
-                    common.widgets.push(create_button_widget(
+                    common.push_widget(create_button_widget(
                         wb.as_ref(),
                         "b_obj_scrl_down",
                         None,

@@ -63,7 +63,7 @@ impl GameState {
                 WindowBuilder::new(Rect::new(IVec2::new(100, 100), IVec2::new(400, 300)))
                     .build_default()?;
 
-            test_window.common.widgets.push(Widget {
+            test_window.common.push_widget(Widget {
                 common: WidgetCommon {
                     rect: Rect::new(IVec2::new(10, 10), IVec2::new(150, 40)),
                     ..Default::default()

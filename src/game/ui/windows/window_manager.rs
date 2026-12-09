@@ -379,7 +379,7 @@ impl WindowManager {
             window_renderer,
         };
         // Render bottom-to-top so higher windows draw over lower ones.
-        for handle in &self.z_order {
+        for handle in self.z_order.iter() {
             if let Some(window) = self.windows.get_mut(*handle) {
                 window.render(&mut ctx, &mut self.window_render_items_cache);
             }

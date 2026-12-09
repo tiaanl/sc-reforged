@@ -54,7 +54,7 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
         list_box.add_item(list_item);
     }
 
-    window.common.widgets.push(Widget {
+    window.common.push_widget(Widget {
         common: WidgetCommon {
             rect: Rect::new(IVec2::splat(16), size - IVec2::new(32, 68)),
             ..Default::default()
@@ -86,7 +86,7 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
             })),
         };
 
-        window.common.widgets.push(button);
+        window.common.push_widget(button);
 
         let button = Widget {
             common: WidgetCommon {
@@ -104,7 +104,7 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
             })),
         };
 
-        window.common.widgets.push(button);
+        window.common.push_widget(button);
     }
 
     Ok(window)

@@ -3,7 +3,11 @@ use std::{path::PathBuf, sync::Arc};
 use glam::{IVec2, Vec2};
 
 use crate::{
-    engine::{assets::AssetError, renderer::RenderContext},
+    engine::{
+        assets::AssetError,
+        renderer::RenderContext,
+        storage::{Handle, Storage},
+    },
     game::{
         config::window_base as config,
         globals,
@@ -78,13 +82,25 @@ pub struct WindowCommon {
 
     pub geometries: Geometries,
 
-    pub widgets: Vec<Widget>,
-    pub capture_widget: Option<usize>,
+    /// All widgets owned by the window. Ordering is defined by `z_order`.
+    pub widgets: Storage<Widget>,
+    /// Widget handles in bottom-to-top z-order.
+    pub z_order: Vec<Handle<Widget>>,
+
+    /// The widget that captured the mouse on mouse-down, if any.
+    pub capture_widget: Option<Handle<Widget>>,
 }
 
 impl WindowCommon {
+    /// Adds a widget on top of all existing widgets and returns its handle.
+    pub fn push_widget(&mut self, widget: Widget) -> Handle<Widget> {
+        let handle = self.widgets.insert(widget);
+        self.z_order.push(handle);
+        handle
+    }
+
     pub fn update_widgets(&mut self, delta: f32) {
-        for widget in self.widgets.iter_mut() {
+        for (_, widget) in self.widgets.iter_mut() {
             widget.update(delta);
         }
     }
@@ -98,8 +114,10 @@ impl WindowCommon {
         context: &mut WindowRenderContext,
         render_items: &mut WindowRenderItems,
     ) {
-        for widget in self.widgets.iter_mut().rev() {
-            widget.render(self.rect.position, context, render_items);
+        for handle in self.z_order.iter() {
+            if let Some(widget) = self.widgets.get_mut(*handle) {
+                widget.render(self.rect.position, context, render_items);
+            }
         }
     }
 }
@@ -113,8 +131,8 @@ impl Window {
     /// Updates widget hover flags using a window-local pointer, or clears them.
     pub fn update_hover(&mut self, position: Option<IVec2>) {
         let hovered = position.and_then(|position| self.top_level_input_widget(position));
-        for (index, widget) in self.common.widgets.iter_mut().enumerate() {
-            widget.common.hovered = hovered == Some(index);
+        for (handle, widget) in self.common.widgets.iter_mut() {
+            widget.common.hovered = hovered == Some(handle);
         }
     }
 
@@ -148,11 +166,11 @@ impl Window {
     ) -> WidgetResult {
         // TODO: Handle double-click.
 
-        let Some(top_level_index) = self.top_level_input_widget(position) else {
+        let Some(top_level_handle) = self.top_level_input_widget(position) else {
             return WidgetResult::Ignored;
         };
 
-        let Some(top_level_widget) = self.common.widgets.get_mut(top_level_index) else {
+        let Some(top_level_widget) = self.common.widgets.get_mut(top_level_handle) else {
             return WidgetResult::Ignored;
         };
 
@@ -163,7 +181,7 @@ impl Window {
         let result = top_level_widget.on_primary_mouse_down(position, context);
 
         if matches!(result, WidgetResult::Capture) {
-            self.common.capture_widget = Some(top_level_index);
+            self.common.capture_widget = Some(top_level_handle);
         }
 
         result
@@ -174,8 +192,8 @@ impl Window {
         position: IVec2,
         context: &mut WindowManagerContext,
     ) -> WidgetResult {
-        if let Some(index) = self.common.capture_widget {
-            if let Some(widget) = self.common.widgets.get_mut(index) {
+        if let Some(handle) = self.common.capture_widget {
+            if let Some(widget) = self.common.widgets.get_mut(handle) {
                 widget.on_primary_mouse_up(position, context);
             }
             self.common.capture_widget = None;
@@ -225,10 +243,13 @@ impl Window {
         wheel_steps: i32,
         context: &mut WindowManagerContext,
     ) -> WidgetResult {
-        let Some(index) = self.top_level_input_widget(position) else {
+        let Some(widget) = self
+            .top_level_input_widget(position)
+            .and_then(|handle| self.common.widgets.get_mut(handle))
+        else {
             return WidgetResult::Ignored;
         };
-        self.common.widgets[index].on_mouse_wheel(wheel_steps, context)
+        widget.on_mouse_wheel(wheel_steps, context)
     }
 
     pub fn update(&mut self, delta: f32) {
@@ -244,17 +265,16 @@ impl Window {
             .render(&mut self.common, context, render_items);
     }
 
-    fn top_level_input_widget(&self, position: IVec2) -> Option<usize> {
-        for (index, widget) in self.common.widgets.iter().enumerate().rev() {
-            if widget.common.visible
-                && widget.common.accepts_input
-                && widget.common.rect.contains(position)
-            {
-                return Some(index);
-            }
-        }
-
-        None
+    /// Returns the topmost visible, input-accepting widget at the window-local
+    /// `position`.
+    fn top_level_input_widget(&self, position: IVec2) -> Option<Handle<Widget>> {
+        self.common.z_order.iter().rev().copied().find(|handle| {
+            self.common.widgets.get(*handle).is_some_and(|widget| {
+                widget.common.visible
+                    && widget.common.accepts_input
+                    && widget.common.rect.contains(position)
+            })
+        })
     }
 }
 
@@ -442,7 +462,8 @@ impl<'a> WindowBuilder<'a> {
             window_base: maybe_window_base,
             geometries,
 
-            widgets: Vec::default(),
+            widgets: Storage::default(),
+            z_order: Vec::default(),
             capture_widget: None,
         };
 
