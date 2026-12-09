@@ -73,8 +73,30 @@ impl<T, Stored> Storage<T, Stored> {
     }
 
     #[inline]
+    pub fn len(&self) -> usize {
+        self.arena.len()
+    }
+
+    #[inline]
     pub fn get_mut(&mut self, id: Handle<T>) -> Option<&mut Stored> {
         self.arena.get_mut(id.0)
+    }
+
+    #[inline]
+    pub fn iter(&self) -> impl Iterator<Item = (Handle<T>, &Stored)> {
+        self.arena.iter().map(|(i, s)| (Handle(i, PhantomData), s))
+    }
+
+    #[inline]
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (Handle<T>, &mut Stored)> {
+        self.arena
+            .iter_mut()
+            .map(|(i, s)| (Handle(i, PhantomData), s))
+    }
+
+    #[inline]
+    pub fn clear(&mut self) {
+        self.arena.clear()
     }
 
     #[inline]

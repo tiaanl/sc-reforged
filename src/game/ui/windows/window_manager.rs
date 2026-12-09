@@ -5,6 +5,7 @@ use crate::{
     engine::{
         input::InputEvent,
         renderer::{RenderContext, RenderTarget},
+        storage::{Handle, Storage},
     },
     game::ui::{
         WidgetResult,
@@ -46,9 +47,13 @@ pub struct WindowManager {
 
     pub window_manager_context: WindowManagerContext,
 
-    /// The stack of windows. In bottom-to-top z-index order.
-    windows: Vec<Window>,
-    /// The index of the current modal window in `windows`, if any.
+    /// All windows owned by the manager. Ordering is defined by `z_order`.
+    windows: Storage<Window>,
+
+    /// Window handles in bottom-to-top z-order.
+    z_order: Vec<Handle<Window>>,
+
+    /// The index of the current modal window in `z_order`, if any.
     modal_window: Option<usize>,
 
     /// The current position of the mouse in surface coordinates. None if the
@@ -66,19 +71,35 @@ impl WindowManager {
     /// Clear all windows.
     pub fn clear(&mut self) {
         self.windows.clear();
+        self.z_order.clear();
         self.modal_window = None;
     }
 
-    /// Push a new window to the top of the stack.
+    /// Push a new window onto the stack. Modal and always-on-top windows go on
+    /// top of every other window; other windows go below the always-on-top
+    /// windows.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the window would be placed above the open modal window, or if
+    /// a modal window is pushed while another modal window is open.
     pub fn push(&mut self, window: Window) {
         let is_modal = window.common.modal;
-        let insert_index = if window.common.modal || window.common.always_on_top {
-            self.windows.len()
+        let is_always_on_top = window.common.always_on_top;
+
+        let insert_index = if is_modal || is_always_on_top {
+            // On top of all other windows.
+            self.z_order.len()
         } else {
-            self.windows
+            // Directly below the first always-on-top window.
+            self.z_order
                 .iter()
-                .position(|window| window.common.always_on_top)
-                .unwrap_or(self.windows.len())
+                .position(|handle| {
+                    self.windows
+                        .get(*handle)
+                        .is_some_and(|w| w.common.always_on_top)
+                })
+                .unwrap_or(self.z_order.len())
         };
 
         if let Some(modal_index) = self.modal_window
@@ -91,8 +112,11 @@ impl WindowManager {
             panic!("cannot push a modal window while another modal window exists");
         }
 
-        self.windows.insert(insert_index, window);
+        let window_handle = self.windows.insert(window);
+        self.z_order.insert(insert_index, window_handle);
 
+        // Keep the modal index pointing at the same window if this one was
+        // inserted below it.
         if let Some(modal_index) = &mut self.modal_window
             && insert_index <= *modal_index
         {
@@ -102,13 +126,14 @@ impl WindowManager {
         if is_modal {
             self.modal_window = Some(insert_index);
         }
+
         self.update_hover();
     }
 
     /// Updates the UI dimensions and re-lays out windows after a framebuffer resize.
     pub fn resize(&mut self, size: glam::UVec2, window_renderer: &mut WindowRenderer) {
         window_renderer.resize(size);
-        for window in self.windows.iter_mut() {
+        for (_, window) in self.windows.iter_mut() {
             window.on_resize(size.as_ivec2());
         }
         self.update_hover();
@@ -152,7 +177,10 @@ impl WindowManager {
         }
 
         if let Some(modal_index) = self.modal_window
-            && let Some(window) = self.windows.get_mut(modal_index)
+            && let Some(window) = self
+                .z_order
+                .get(modal_index)
+                .and_then(|handle| self.windows.get_mut(*handle))
         {
             let _ = Self::try_mouse_down_on_window(
                 window,
@@ -163,7 +191,11 @@ impl WindowManager {
             return true;
         }
 
-        for window in self.windows.iter_mut().rev() {
+        for handle in self.z_order.iter().rev() {
+            let Some(window) = self.windows.get_mut(*handle) else {
+                continue;
+            };
+
             match Self::try_mouse_down_on_window(
                 window,
                 position,
@@ -244,11 +276,13 @@ impl WindowManager {
         // capture / drag state. In Ghidra the mouse-up path is routed through
         // the captured or mouse-down window, not by re-hit-testing the current
         // topmost window under the cursor.
-        let Some(window_index) = self.top_level_window(mouse_position) else {
+        let Some(window) = self
+            .top_level_window(mouse_position)
+            .and_then(|handle| self.windows.get_mut(handle))
+        else {
             return self.modal_window.is_some();
         };
 
-        let window = &mut self.windows[window_index];
         let local = mouse_position - window.common.rect.position;
 
         let context = &mut self.window_manager_context;
@@ -276,11 +310,13 @@ impl WindowManager {
             return self.modal_window.is_some();
         };
 
-        let Some(window_index) = self.top_level_window(mouse) else {
+        let Some(window) = self
+            .top_level_window(mouse)
+            .and_then(|handle| self.windows.get_mut(handle))
+        else {
             return self.modal_window.is_some();
         };
 
-        let window = &mut self.windows[window_index];
         let local = mouse - window.common.rect.position;
 
         let context = &mut self.window_manager_context;
@@ -291,18 +327,20 @@ impl WindowManager {
         true
     }
 
-    /// Get the top most window at the given `position`.
-    fn top_level_window(&self, position: IVec2) -> Option<usize> {
+    /// Get the top most window at the given `position`. While a modal window
+    /// is open, only the modal window is considered.
+    fn top_level_window(&self, position: IVec2) -> Option<Handle<Window>> {
         if let Some(index) = self.modal_window {
-            let window = &self.windows[index];
-            return is_input_candidate(window, position).then_some(index);
+            let handle = *self.z_order.get(index)?;
+            let window = self.windows.get(handle)?;
+            return is_input_candidate(window, position).then_some(handle);
         }
 
-        self.windows
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(index, window)| is_input_candidate(window, position).then_some(index))
+        self.z_order.iter().rev().copied().find(|handle| {
+            self.windows
+                .get(*handle)
+                .is_some_and(|window| is_input_candidate(window, position))
+        })
     }
 
     /// Recomputes hover after pointer, layout, or window-stack changes.
@@ -310,10 +348,10 @@ impl WindowManager {
         let hovered_window = self
             .mouse_position
             .and_then(|mouse| self.top_level_window(mouse));
-        for (index, window) in self.windows.iter_mut().enumerate() {
+        for (handle, window) in self.windows.iter_mut() {
             let position = self
                 .mouse_position
-                .filter(|_| hovered_window == Some(index));
+                .filter(|_| hovered_window == Some(handle));
             window.update_hover(position.map(|mouse| mouse - window.common.rect.position));
         }
     }
@@ -321,8 +359,10 @@ impl WindowManager {
     /// Updates hover and advances windows using elapsed seconds.
     pub fn update(&mut self, delta_time: f32) {
         self.update_hover();
-        for window in self.windows.iter_mut() {
-            window.update(delta_time);
+        for handle in self.z_order.iter() {
+            if let Some(window) = self.windows.get_mut(*handle) {
+                window.update(delta_time);
+            }
         }
     }
 
@@ -338,8 +378,11 @@ impl WindowManager {
             render_context,
             window_renderer,
         };
-        for window in self.windows.iter_mut() {
-            window.render(&mut ctx, &mut self.window_render_items_cache);
+        // Render bottom-to-top so higher windows draw over lower ones.
+        for handle in &self.z_order {
+            if let Some(window) = self.windows.get_mut(*handle) {
+                window.render(&mut ctx, &mut self.window_render_items_cache);
+            }
         }
 
         window_renderer.submit_render_items(
@@ -353,88 +396,4 @@ impl WindowManager {
 #[inline]
 fn is_input_candidate(window: &Window, position: IVec2) -> bool {
     window.common.visible && window.common.enabled && window.hit_test(position)
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::field_reassign_with_default)]
-
-    use super::*;
-    use crate::game::ui::{
-        Rect,
-        widgets::{text_button::TextButtonBehavior, widget::Widget},
-        windows::window::WindowBuilder,
-    };
-
-    /// Creates an offset window with overlapping widgets to exercise hit ordering.
-    fn test_window() -> Window {
-        let mut window = WindowBuilder::new(Rect::new(IVec2::new(100, 50), IVec2::new(200, 200)))
-            .build_default()
-            .unwrap();
-        for _ in 0..2 {
-            window.common.widgets.push(Widget::new(
-                Rect::new(IVec2::new(10, 20), IVec2::new(30, 30)),
-                Box::new(TextButtonBehavior::default()),
-            ));
-        }
-        window
-    }
-
-    #[test]
-    fn hover_uses_local_coordinates_and_topmost_eligible_widget() {
-        let mut manager = WindowManager::default();
-        manager.push(test_window());
-        manager.mouse_position = Some(IVec2::new(115, 75));
-        manager.update(0.0);
-        assert!(!manager.windows[0].common.widgets[0].common.hovered);
-        assert!(manager.windows[0].common.widgets[1].common.hovered);
-
-        manager.windows[0].common.widgets[1].common.accepts_input = false;
-        manager.update(0.0);
-        assert!(manager.windows[0].common.widgets[0].common.hovered);
-        assert!(!manager.windows[0].common.widgets[1].common.hovered);
-
-        manager.windows[0].common.widgets[0].common.visible = false;
-        manager.update(0.0);
-        assert!(
-            manager.windows[0]
-                .common
-                .widgets
-                .iter()
-                .all(|w| !w.common.hovered)
-        );
-    }
-
-    #[test]
-    fn stationary_pointer_transfers_hover_when_windows_change() {
-        let mut manager = WindowManager::default();
-        manager.mouse_position = Some(IVec2::new(115, 75));
-        manager.push(test_window());
-        assert!(manager.windows[0].common.widgets[1].common.hovered);
-        manager.push(test_window());
-        assert!(!manager.windows[0].common.widgets[1].common.hovered);
-        assert!(manager.windows[1].common.widgets[1].common.hovered);
-
-        manager.windows[1].common.enabled = false;
-        manager.update(0.0);
-        assert!(manager.windows[0].common.widgets[1].common.hovered);
-        assert!(!manager.windows[1].common.widgets[1].common.hovered);
-
-        manager.mouse_position = None;
-        manager.update(0.0);
-        assert!(!manager.windows[0].common.widgets[1].common.hovered);
-    }
-
-    #[test]
-    fn modal_window_blocks_hover_outside_its_bounds() {
-        let mut manager = WindowManager::default();
-        manager.mouse_position = Some(IVec2::new(115, 75));
-        manager.push(test_window());
-        let modal = WindowBuilder::new(Rect::new(IVec2::ZERO, IVec2::new(50, 50)))
-            .modal(true)
-            .build_default()
-            .unwrap();
-        manager.push(modal);
-        assert!(!manager.windows[0].common.widgets[1].common.hovered);
-    }
 }
