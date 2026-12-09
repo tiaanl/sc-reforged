@@ -95,6 +95,22 @@ pub fn new_mission_planning_window(
                         None,
                         context,
                     ));
+
+                    common.widgets.push(create_button_widget(
+                        wb.as_ref(),
+                        "b_obj_scrl_up",
+                        None,
+                        context,
+                    ));
+
+                    common.widgets.push(create_button_widget(
+                        wb.as_ref(),
+                        "b_obj_scrl_down",
+                        None,
+                        context,
+                    ));
+
+                    // TODO: Add scroll bar widget.
                 }
             }
 
