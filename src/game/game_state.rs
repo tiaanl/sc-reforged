@@ -102,10 +102,7 @@ impl GameState {
     pub fn input(&mut self, event: &InputEvent) {
         let ui_consumed = globals::window_manager().input(event);
 
-        // TODO: This shouldn't reach into window manager's internals.
-        let mut actions =
-            std::mem::take(&mut globals::window_manager().window_manager_context.actions);
-        for action in actions.drain(..) {
+        for action in globals::window_manager().take_actions().drain(..) {
             match action {
                 WindowManagerAction::Quit => tracing::info!("Quit game!"),
                 WindowManagerAction::StartCampaign(name) => match self.start_campaign(&name) {

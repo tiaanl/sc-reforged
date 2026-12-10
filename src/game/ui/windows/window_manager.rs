@@ -10,7 +10,10 @@ use crate::{
     game::ui::{
         WidgetResult,
         render::window_renderer::{WindowRenderItems, WindowRenderer},
-        windows::{window::Window, window_manager_context::WindowManagerContext},
+        windows::{
+            actions::WindowManagerAction, window::Window,
+            window_manager_context::WindowManagerContext,
+        },
     },
 };
 
@@ -163,6 +166,10 @@ impl WindowManager {
             InputEvent::KeyUp(_key) => self.modal_window.is_some(),
             InputEvent::MouseWheel(delta) => self.dispatch_mouse_wheel(delta as i32),
         }
+    }
+
+    pub fn take_actions(&mut self) -> Vec<WindowManagerAction> {
+        self.window_manager_context.take_actions()
     }
 
     fn dispatch_mouse_down(&mut self, button: MouseButton) -> bool {

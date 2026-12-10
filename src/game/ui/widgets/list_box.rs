@@ -1,10 +1,13 @@
 use glam::{IVec2, Vec4};
 
 use crate::game::ui::{
-    Rect, WidgetResult,
+    Rect, WidgetRef, WidgetResult,
     render::window_renderer::{Font, WindowRenderItems, WindowRenderer},
     u32_to_color,
-    widgets::widget::WidgetCommon,
+    widgets::{
+        widget::WidgetCommon,
+        widget_message::{WidgetMessage, WidgetMessageKind},
+    },
     windows::{window::WindowRenderContext, window_manager_context::WindowManagerContext},
 };
 
@@ -83,6 +86,9 @@ pub struct ListBoxWidget {
     scroll_offset: IVec2,
     selected_index: Option<usize>,
 
+    /// When the scroll offset changes, we send messages to this widget.
+    pub scroll_bar_widget: Option<WidgetRef>,
+
     pub render_panel_background: bool,
     pub force_flat_background: bool,
     pub draw_border: bool,
@@ -101,9 +107,7 @@ impl ListBoxWidget {
     }
 
     pub fn vertical() -> Self {
-        Self {
-            ..Default::default()
-        }
+        Self::default()
     }
 
     /// Appends a row to the list.
@@ -155,7 +159,7 @@ impl WidgetBehavior for ListBoxWidget {
         &mut self,
         widget: &mut WidgetCommon,
         wheel_steps: i32,
-        _context: &mut WindowManagerContext,
+        context: &mut WindowManagerContext,
     ) -> WidgetResult {
         if self.mouse_wheel_disabled || self.horizontal {
             return WidgetResult::Ignored;
@@ -171,6 +175,13 @@ impl WidgetBehavior for ListBoxWidget {
             .clamp(0, max_scroll);
         if target == self.scroll_offset.y {
             return WidgetResult::Ignored;
+        }
+
+        if let Some(scroll_bar_ref) = self.scroll_bar_widget {
+            context.post_message(WidgetMessage::new(
+                scroll_bar_ref,
+                WidgetMessageKind::ListScrollOffsetChanged(self.scroll_offset),
+            ));
         }
 
         self.scroll_offset.y = target;
