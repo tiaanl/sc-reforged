@@ -217,7 +217,7 @@ pub fn new_main_menu_window(context: &WindowLayoutContext) -> Result<Window, Ass
     for (button, text_sprite, text_frame, shadow_sprite, shadow_frame, action) in
         buttons.iter().cloned()
     {
-        let Some(button_advice) = window_base.button_advices.get(button) else {
+        let Some(button_advice) = window_base.button_advice(button) else {
             continue;
         };
 

@@ -106,7 +106,7 @@ pub fn create_button_widget(
     // callback:
     context: &WindowLayoutContext,
 ) -> Widget {
-    let advice = window_base.button_advices.get(advice);
+    let advice = window_base.button_advice(advice);
 
     let rect = advice
         .and_then(|advice| advice.resolve_rect(window_base, context))

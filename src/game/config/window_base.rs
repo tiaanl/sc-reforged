@@ -202,12 +202,16 @@ pub struct WindowBase {
     pub render_dy: Atom,
     pub reload_on_mode_switch: bool,
 
-    pub button_advices: HashMap<String, ButtonAdvice>,
+    button_advices: HashMap<String, ButtonAdvice>,
     pub geometries: Vec<Geometry>,
     pub ivars: HashMap<String, IVar>,
 }
 
 impl WindowBase {
+    pub fn button_advice(&self, name: &str) -> Option<&ButtonAdvice> {
+        self.button_advices.get(name)
+    }
+
     pub fn resolve(&self, atom: &Atom, context: &WindowLayoutContext) -> Option<i32> {
         match *atom {
             Atom::Number(value) => Some(value),
