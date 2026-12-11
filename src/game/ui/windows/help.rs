@@ -11,7 +11,7 @@ use crate::{
             widgets::{
                 list_box::{ListBoxItem, ListBoxWidget},
                 text_button::TextButtonBehavior,
-                widget::{Widget, WidgetCommon},
+                widget::Widget,
             },
             windows::window::{Window, WindowBehavior, WindowCommon},
         },
@@ -53,13 +53,13 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
         list_box.add_item(list_item);
     }
 
-    common.push_widget(Widget {
-        common: WidgetCommon {
-            rect: Rect::new(IVec2::splat(16), size - IVec2::new(32, 68)),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    // common.push_widget(Widget {
+    //     common: WidgetCommon {
+    //         rect: Rect::new(IVec2::splat(16), size - IVec2::new(32, 68)),
+    //         ..Default::default()
+    //     },
+    //     behavior: DefaultWidgetBehavior,
+    // });
 
     if help_def.is_confirmation {
         let button_width = (size.x - 64) / 3;
@@ -72,36 +72,32 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
             IVec2::new(button_width, 20),
         );
 
-        let button = Widget {
-            common: WidgetCommon {
-                rect,
-                ..Default::default()
-            },
-            behavior: Some(Box::new(TextButtonBehavior {
+        let button = Widget::new(
+            rect,
+            TextButtonBehavior {
                 text: help_def.confirmation_text_1.as_ref().unwrap().clone(),
                 font: Font::TwelvePoint,
                 custom_color: Some(u32_to_color(0xff19ff19)),
                 ..Default::default()
-            })),
-        };
+            },
+        );
 
         common.push_widget(button);
 
-        let button = Widget {
-            common: WidgetCommon {
-                rect: Rect::new(
-                    IVec2::new(button_width * 2 + 48, size.y - 36),
-                    IVec2::new(button_width, 20),
-                ),
-                ..Default::default()
-            },
-            behavior: Some(Box::new(TextButtonBehavior {
+        let rect = Rect::new(
+            IVec2::new(button_width * 2 + 48, size.y - 36),
+            IVec2::new(button_width, 20),
+        );
+
+        let button = Widget::new(
+            rect,
+            TextButtonBehavior {
                 text: help_def.confirmation_text_2.as_ref().unwrap().clone(),
                 font: Font::TwelvePoint,
                 custom_color: Some(u32_to_color(0xff19ff19)),
                 ..Default::default()
-            })),
-        };
+            },
+        );
 
         common.push_widget(button);
     }

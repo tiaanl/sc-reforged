@@ -65,7 +65,7 @@ pub fn new_mission_planning_window(
                 .collect(),
         );
         behavior.set_selected_index(Some(0));
-        Some(common.push_widget(Widget::new(objective_list_rect, Box::new(behavior))))
+        Some(common.push_widget(Widget::new(objective_list_rect, behavior)))
     } else {
         tracing::warn!("Button advice r_obj_display not found");
         None
@@ -114,7 +114,7 @@ pub fn new_mission_planning_window(
             // Sprite_Scroll_Bar_Widget.
             let scroll_bar = common.push_widget(Widget::new(
                 rect,
-                Box::new(ScrollBarWidgetBehavior::new(objective_list)),
+                ScrollBarWidgetBehavior::new(objective_list),
             ));
 
             // Link the list back so it can keep the scroll bar in sync.

@@ -122,32 +122,45 @@ impl Default for WidgetCommon {
     }
 }
 
-#[derive(Default)]
+impl WidgetCommon {
+    pub fn new(rect: Rect) -> Self {
+        Self {
+            rect,
+            ..Default::default()
+        }
+    }
+}
+
+impl From<Rect> for WidgetCommon {
+    fn from(value: Rect) -> Self {
+        Self::new(value)
+    }
+}
+
 pub struct Widget {
     pub common: WidgetCommon,
-    pub behavior: Option<Box<dyn WidgetBehavior>>,
+    pub behavior: Box<dyn WidgetBehavior>,
 }
 
 impl Widget {
-    pub fn new(rect: Rect, behavior: Box<dyn WidgetBehavior>) -> Self {
+    pub fn new(common: impl Into<WidgetCommon>, behavior: impl WidgetBehavior + 'static) -> Self {
         Self {
-            common: WidgetCommon {
-                rect,
-                ..Default::default()
-            },
-            behavior: Some(behavior),
+            common: common.into(),
+            behavior: Box::new(behavior),
         }
     }
 
     /// Borrows the behavior if it has the concrete type `B`.
     pub fn behavior<B: WidgetBehavior>(&self) -> Option<&B> {
-        let behavior: &dyn Any = self.behavior.as_deref()?;
+        // Deref the box first so the downcast checks the behavior's type,
+        // not the type of the `Box` itself.
+        let behavior: &dyn Any = &*self.behavior;
         behavior.downcast_ref::<B>()
     }
 
     /// Mutably borrows the behavior if it has the concrete type `B`.
     pub fn behavior_mut<B: WidgetBehavior>(&mut self) -> Option<&mut B> {
-        let behavior: &mut dyn Any = self.behavior.as_deref_mut()?;
+        let behavior: &mut dyn Any = &mut *self.behavior;
         behavior.downcast_mut::<B>()
     }
 
@@ -156,10 +169,8 @@ impl Widget {
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        if let Some(ref mut behavior) = self.behavior {
-            return behavior.on_primary_mouse_down(&mut self.common, position, context);
-        }
-        WidgetResult::Ignored
+        self.behavior
+            .on_primary_mouse_down(&mut self.common, position, context)
     }
 
     pub fn on_secondary_mouse_down(
@@ -167,10 +178,8 @@ impl Widget {
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        if let Some(ref mut behavior) = self.behavior {
-            return behavior.on_secondary_mouse_down(&mut self.common, position, context);
-        }
-        WidgetResult::Ignored
+        self.behavior
+            .on_secondary_mouse_down(&mut self.common, position, context)
     }
 
     pub fn on_primary_mouse_up(
@@ -178,10 +187,8 @@ impl Widget {
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        if let Some(ref mut behavior) = self.behavior {
-            return behavior.on_primary_mouse_up(&mut self.common, position, context);
-        }
-        WidgetResult::Ignored
+        self.behavior
+            .on_primary_mouse_up(&mut self.common, position, context)
     }
 
     pub fn on_secondary_mouse_up(
@@ -189,10 +196,8 @@ impl Widget {
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        if let Some(ref mut behavior) = self.behavior {
-            return behavior.on_secondary_mouse_up(&mut self.common, position, context);
-        }
-        WidgetResult::Ignored
+        self.behavior
+            .on_secondary_mouse_up(&mut self.common, position, context)
     }
 
     pub fn on_mouse_wheel(
@@ -200,23 +205,17 @@ impl Widget {
         wheel_steps: i32,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        if let Some(ref mut behavior) = self.behavior {
-            return behavior.on_mouse_wheel(&mut self.common, wheel_steps, context);
-        }
-        WidgetResult::Ignored
+        self.behavior
+            .on_mouse_wheel(&mut self.common, wheel_steps, context)
     }
 
     /// Delivers an event to the widget's behavior.
     pub fn on_event(&mut self, event: &WidgetEvent, context: &mut WidgetContext<'_>) {
-        if let Some(ref mut behavior) = self.behavior {
-            behavior.on_event(&mut self.common, event, context);
-        }
+        self.behavior.on_event(&mut self.common, event, context)
     }
 
     pub fn update(&mut self, delta: f32) {
-        if let Some(ref mut behavior) = self.behavior {
-            behavior.update(&mut self.common, delta);
-        }
+        self.behavior.update(&mut self.common, delta);
     }
 
     pub fn render(
@@ -225,8 +224,7 @@ impl Widget {
         context: &mut WindowRenderContext,
         render_items: &mut WindowRenderItems,
     ) {
-        if let Some(ref mut behavior) = self.behavior {
-            behavior.render(&mut self.common, origin, 0, context, render_items);
-        }
+        self.behavior
+            .render(&mut self.common, origin, 0, context, render_items)
     }
 }

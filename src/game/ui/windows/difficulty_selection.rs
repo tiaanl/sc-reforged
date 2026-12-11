@@ -8,10 +8,7 @@ use crate::{
             Rect,
             render::window_renderer::{Font, WindowRenderItems},
             u32_to_color,
-            widgets::{
-                text_button::TextButtonBehavior,
-                widget::{Widget, WidgetCommon},
-            },
+            widgets::{text_button::TextButtonBehavior, widget::Widget},
             windows::{
                 window::{Window, WindowBehavior},
                 window_manager::WindowManager,
@@ -80,20 +77,17 @@ pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
     // TODO: Highlight on hover flag on buttons.
 
     let mut add_button = |rect: Rect, text: String| {
-        let easy_button = Widget {
-            common: WidgetCommon {
-                rect,
-                ..Default::default()
-            },
-            behavior: Some(Box::new(TextButtonBehavior {
+        let button = Widget::new(
+            rect,
+            TextButtonBehavior {
                 text,
                 font: Font::FifteenPoint,
                 custom_color: Some(u32_to_color(0xff19ff19)),
                 ..Default::default()
-            })),
-        };
+            },
+        );
 
-        common.push_widget(easy_button);
+        common.push_widget(button);
     };
 
     add_button(

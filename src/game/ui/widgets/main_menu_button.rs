@@ -40,24 +40,20 @@ pub fn create_main_menu_button(
     let mut bullet_pressed = bullet.clone();
     bullet_pressed.frame += 2;
 
-    Widget {
-        common: WidgetCommon {
-            rect,
+    let behavior = MainMenuButtonBehavior {
+        text_button: TextButtonBehavior {
+            action,
             ..Default::default()
         },
-        behavior: Some(Box::new(MainMenuButtonBehavior {
-            text_button: TextButtonBehavior {
-                action,
-                ..Default::default()
-            },
-            bullet,
-            shadow,
-            text,
-            text_pressed,
-            bullet_pressed,
-            hover_animation: HoverAnimation::default(),
-        })),
-    }
+        bullet,
+        shadow,
+        text,
+        text_pressed,
+        bullet_pressed,
+        hover_animation: HoverAnimation::default(),
+    };
+
+    Widget::new(rect, behavior)
 }
 
 pub struct MainMenuButtonBehavior {

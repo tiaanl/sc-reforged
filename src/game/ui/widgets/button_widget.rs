@@ -143,16 +143,15 @@ pub fn create_button_widget(
         rect.size.y = default_size.y;
     }
 
-    Widget::new(
-        rect,
-        Box::new(ButtonWidgetBehavior {
-            text_button: TextButtonBehavior {
-                text,
-                ..Default::default()
-            },
-            sprite,
-        }),
-    )
+    let behavior = ButtonWidgetBehavior {
+        text_button: TextButtonBehavior {
+            text,
+            ..Default::default()
+        },
+        sprite,
+    };
+
+    Widget::new(rect, behavior)
 }
 
 impl WidgetBehavior for ButtonWidgetBehavior {
