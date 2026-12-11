@@ -232,12 +232,13 @@ impl WidgetBehavior for ButtonWidgetBehavior {
             return;
         }
 
+        // TODO: Hovering needs testing.
         let frame_index = if self.text_button.is_disabled {
             sprite.disabled_frame
         } else if self.text_button.is_pressed {
             sprite.pressed_frame
         } else if widget.hovered {
-            sprite.hover_frame
+            sprite.hover_frame.or(sprite.normal_frame)
         } else {
             sprite.normal_frame
         };
