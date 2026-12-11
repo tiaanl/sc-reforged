@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use glam::{IVec2, UVec2};
+use glam::UVec2;
 
 use crate::{
     engine::{
@@ -14,17 +14,12 @@ use crate::{
         globals,
         sim::SimWorld,
         ui::{
-            Rect,
             render::window_renderer::{UiMode, WindowRenderer},
-            widgets::{
-                text_button::TextButtonBehavior,
-                widget::{Widget, WidgetCommon},
-            },
             windows::{
                 actions::WindowManagerAction, bottombar::new_bottombar_window,
                 difficulty_selection::show_difficulty_selection_window,
                 main_menu::new_main_menu_window, mission_planning::new_mission_planning_window,
-                window::WindowBuilder, window_manager::WindowLayoutContext,
+                window_manager::WindowLayoutContext,
             },
         },
         world_layer::WorldLayer,
@@ -57,28 +52,6 @@ impl GameState {
 
         let mission_planning_window = new_mission_planning_window(&context, "angola")?;
         globals::window_manager().push(mission_planning_window);
-
-        if false {
-            let mut test_window =
-                WindowBuilder::new(Rect::new(IVec2::new(100, 100), IVec2::new(400, 300)))
-                    .build_default()?;
-
-            test_window.common.push_widget(Widget {
-                common: WidgetCommon {
-                    rect: Rect::new(IVec2::new(10, 10), IVec2::new(150, 40)),
-                    ..Default::default()
-                },
-                behavior: Some(Box::new(TextButtonBehavior {
-                    text: "Test".into(),
-                    on_click: Some(Box::new(|| {
-                        println!("test");
-                    })),
-                    ..Default::default()
-                })),
-            });
-
-            globals::window_manager().push(test_window);
-        }
 
         Ok(Self {
             campaign_defs,

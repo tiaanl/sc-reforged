@@ -13,7 +13,7 @@ use crate::{
                 text_button::TextButtonBehavior,
                 widget::{Widget, WidgetCommon},
             },
-            windows::window::{Window, WindowBehavior, WindowBuilder},
+            windows::window::{Window, WindowBehavior, WindowCommon},
         },
     },
 };
@@ -33,10 +33,9 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
 
     let should_pause_game = !help_def.do_not_pause_game;
 
-    let mut window = WindowBuilder::new(Rect::new(pos, size))
-        .modal(should_pause_game)
-        .always_on_top(true)
-        .build(|_| Ok(HelpWindow { should_pause_game }))?;
+    let mut common = WindowCommon::new(Rect::new(pos, size));
+    common.modal = should_pause_game;
+    common.always_on_top = true;
 
     // List box widget to hold the help text body lines.
 
@@ -54,7 +53,7 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
         list_box.add_item(list_item);
     }
 
-    window.common.push_widget(Widget {
+    common.push_widget(Widget {
         common: WidgetCommon {
             rect: Rect::new(IVec2::splat(16), size - IVec2::new(32, 68)),
             ..Default::default()
@@ -86,7 +85,7 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
             })),
         };
 
-        window.common.push_widget(button);
+        common.push_widget(button);
 
         let button = Widget {
             common: WidgetCommon {
@@ -104,10 +103,10 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
             })),
         };
 
-        window.common.push_widget(button);
+        common.push_widget(button);
     }
 
-    Ok(window)
+    Ok(Window::new(common, HelpWindow { should_pause_game }))
 }
 
 /*

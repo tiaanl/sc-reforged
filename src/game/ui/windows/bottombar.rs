@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use glam::IVec2;
 
 use crate::{
@@ -7,7 +5,7 @@ use crate::{
     game::{
         globals,
         ui::windows::{
-            window::{DefaultWindowBehavior, Window, WindowBuilder},
+            window::{DefaultWindowBehavior, Window, WindowCommon},
             window_manager::WindowLayoutContext,
         },
     },
@@ -21,11 +19,12 @@ pub fn new_bottombar_window(surface_size: IVec2) -> Result<Window, AssetError> {
         "bottombar_800x600"
     };
     let window_base = globals::window_bases().get(window_base_name)?;
-    let layout_context = WindowLayoutContext::new(surface_size);
-    let rect = window_base.resolve_layout_rect(&layout_context);
-    let rect = rect.offset(IVec2::new(0, surface_size.y - rect.size.y));
 
-    WindowBuilder::new(rect)
-        .with_window_base(Arc::clone(&window_base), &layout_context)
-        .build(|_| Ok(DefaultWindowBehavior))
+    let context = WindowLayoutContext::new(surface_size);
+    let rect = window_base.resolve_layout_rect(&context);
+
+    let mut common = WindowCommon::new(rect);
+    common.set_window_base(window_base, &context)?;
+
+    Ok(Window::new(common, DefaultWindowBehavior))
 }

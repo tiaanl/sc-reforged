@@ -13,7 +13,7 @@ use crate::{
                 widget::{Widget, WidgetCommon},
             },
             windows::{
-                window::{WindowBehavior, WindowBuilder},
+                window::{Window, WindowBehavior},
                 window_manager::WindowManager,
             },
         },
@@ -71,12 +71,11 @@ impl WindowBehavior for DifficultySelectionWindowBehavior {
 pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
     let screen_size = WindowManager::UI_SIZE;
 
-    let mut window = WindowBuilder::new(Rect::new(
+    let mut common = WindowCommon::new(Rect::new(
         (screen_size - DifficultySelectionWindowBehavior::SIZE) / 2,
         DifficultySelectionWindowBehavior::SIZE,
-    ))
-    .modal(true)
-    .build(|_| Ok(DifficultySelectionWindowBehavior))?;
+    ));
+    common.modal = true;
 
     // TODO: Highlight on hover flag on buttons.
 
@@ -94,7 +93,7 @@ pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
             })),
         };
 
-        window.common.push_widget(easy_button);
+        common.push_widget(easy_button);
     };
 
     add_button(
@@ -117,7 +116,7 @@ pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
         "Sinister".into(),
     );
 
-    globals::window_manager().push(window);
+    globals::window_manager().push(Window::new(common, DifficultySelectionWindowBehavior));
 
     Ok(())
 }

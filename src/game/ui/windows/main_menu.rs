@@ -13,7 +13,7 @@ use crate::{
             widgets::main_menu_button::{ButtonLayer, create_main_menu_button},
             windows::{
                 actions::WindowManagerAction,
-                window::{Window, WindowBehavior, WindowBuilder},
+                window::{Window, WindowBehavior},
                 window_manager::WindowLayoutContext,
             },
         },
@@ -125,19 +125,13 @@ impl WindowBehavior for MainMenuBehavior {
 pub fn new_main_menu_window(context: &WindowLayoutContext) -> Result<Window, AssetError> {
     let window_base = globals::window_bases().get("main_menu")?;
 
-    let rect = window_base.resolve_layout_rect(context);
-
-    let mut window = WindowBuilder::new(rect)
-        .with_window_base(Arc::clone(&window_base), context)
-        .build(|common| {
-            Ok(MainMenuBehavior {
-                frames: (0..common.geometries.tiled.len()).rev().collect(),
-                phase: 0.0,
-            })
-        })?;
-
     let button_offset = window_base.get_button_offset(context);
     let shadow_offset = window_base.get_shadow_offset(context);
+
+    let rect = window_base.resolve_layout_rect(context);
+
+    let mut common = WindowCommon::new(rect);
+    common.set_window_base(Arc::clone(&window_base), context)?;
 
     let buttons = &[
         (
@@ -230,10 +224,16 @@ pub fn new_main_menu_window(context: &WindowLayoutContext) -> Result<Window, Ass
         let text = ButtonLayer::new(text_sprite, text_frame, pos + button_offset);
         let shadow = ButtonLayer::new(shadow_sprite, shadow_frame, pos + shadow_offset);
 
-        window
-            .common
-            .push_widget(create_main_menu_button(pos, bullet, text, shadow, action));
+        common.push_widget(create_main_menu_button(pos, bullet, text, shadow, action));
     }
 
-    Ok(window)
+    let frame_count = common.geometries.tiled.len();
+
+    Ok(Window::new(
+        common,
+        MainMenuBehavior {
+            frames: (0..frame_count).rev().collect(),
+            phase: 0.0,
+        },
+    ))
 }

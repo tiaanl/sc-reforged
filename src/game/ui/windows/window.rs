@@ -119,6 +119,41 @@ pub struct WindowCommon {
 }
 
 impl WindowCommon {
+    /// Creates a visible, enabled, non-modal window at `rect` with no window
+    /// base, geometries or widgets.
+    pub fn new(rect: Rect) -> Self {
+        Self {
+            rect,
+
+            visible: true,
+            enabled: true,
+            modal: false,
+            always_on_top: false,
+
+            window_base: None,
+            geometries: Geometries::default(),
+
+            widgets: Storage::default(),
+            z_order: Vec::default(),
+            capture_widget: None,
+
+            events: WidgetEventQueue::default(),
+        }
+    }
+
+    /// Attaches `window_base` to the window and loads its geometries for the
+    /// layout described by `context`. Any previously loaded geometries are
+    /// replaced. The window's `rect` is left unchanged.
+    pub fn set_window_base(
+        &mut self,
+        window_base: Arc<config::WindowBase>,
+        context: &WindowLayoutContext,
+    ) -> Result<(), AssetError> {
+        populate_geometries(&mut self.geometries, window_base.as_ref(), context)?;
+        self.window_base = Some(window_base);
+        Ok(())
+    }
+
     /// Adds a widget on top of all existing widgets and returns its handle.
     pub fn push_widget(&mut self, widget: Widget) -> Handle<Widget> {
         let handle = self.widgets.insert(widget);
@@ -161,6 +196,15 @@ pub struct Window {
 }
 
 impl Window {
+    /// Combines the window state and the behavior that drives it into a
+    /// window.
+    pub fn new(common: WindowCommon, behavior: impl WindowBehavior + 'static) -> Self {
+        Self {
+            common,
+            behavior: Box::new(behavior),
+        }
+    }
+
     /// Updates widget hover flags using a window-local pointer, or clears them.
     pub fn update_hover(&mut self, position: Option<IVec2>) {
         let hovered = position.and_then(|position| self.top_level_input_widget(position));
@@ -474,97 +518,5 @@ fn offset_mesh(mesh: &mut UiMesh, offset: Vec2) {
     for vertex in mesh.vertices.iter_mut() {
         vertex.pos[0] += offset.x;
         vertex.pos[1] += offset.y;
-    }
-}
-
-struct WindowBaseDetails<'a> {
-    window_base: Arc<config::WindowBase>,
-    context: &'a WindowLayoutContext,
-}
-
-pub struct WindowBuilder<'a> {
-    rect: Rect,
-    window_base_details: Option<WindowBaseDetails<'a>>,
-    modal: bool,
-    always_on_top: bool,
-}
-
-impl<'a> WindowBuilder<'a> {
-    pub fn new(rect: Rect) -> WindowBuilder<'a> {
-        Self {
-            rect,
-            window_base_details: None,
-            modal: false,
-            always_on_top: false,
-        }
-    }
-
-    pub fn with_window_base(
-        mut self,
-        window_base: Arc<config::WindowBase>,
-        context: &'a WindowLayoutContext,
-    ) -> Self {
-        self.window_base_details = Some(WindowBaseDetails {
-            window_base,
-            context,
-        });
-        self
-    }
-
-    pub fn modal(mut self, modal: bool) -> Self {
-        self.modal = modal;
-        self
-    }
-
-    pub fn always_on_top(mut self, always_on_top: bool) -> Self {
-        self.always_on_top = always_on_top;
-        self
-    }
-
-    pub fn build<B>(
-        self,
-        create: impl FnOnce(&mut WindowCommon) -> Result<B, AssetError>,
-    ) -> Result<Window, AssetError>
-    where
-        B: WindowBehavior + 'static,
-    {
-        let mut geometries = Geometries::default();
-        let mut maybe_window_base = None;
-        if let Some(WindowBaseDetails {
-            window_base,
-            context,
-        }) = self.window_base_details
-        {
-            populate_geometries(&mut geometries, window_base.as_ref(), context)?;
-            maybe_window_base = Some(window_base);
-        }
-
-        let mut common = WindowCommon {
-            rect: self.rect,
-
-            visible: true,
-            enabled: true,
-            modal: self.modal,
-            always_on_top: self.always_on_top,
-
-            window_base: maybe_window_base,
-            geometries,
-
-            widgets: Storage::default(),
-            z_order: Vec::default(),
-            capture_widget: None,
-
-            events: WidgetEventQueue::default(),
-        };
-
-        let behavior = Box::new(create(&mut common)?);
-
-        let window = Window { common, behavior };
-
-        Ok(window)
-    }
-
-    pub fn build_default(self) -> Result<Window, AssetError> {
-        self.build(|_| Ok(DefaultWindowBehavior))
     }
 }
