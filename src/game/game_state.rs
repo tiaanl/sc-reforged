@@ -75,7 +75,8 @@ impl GameState {
     pub fn input(&mut self, event: &InputEvent) {
         let ui_consumed = globals::window_manager().input(event);
 
-        for action in globals::window_manager().take_actions().drain(..) {
+        let mut actions = globals::window_manager().take_actions();
+        for action in actions.drain(..) {
             match action {
                 WindowManagerAction::Quit => tracing::info!("Quit game!"),
                 WindowManagerAction::StartCampaign(name) => match self.start_campaign(&name) {
