@@ -5,7 +5,7 @@ use crate::game::{
     ui::Rect,
 };
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct JpgShow {
     pub name: String,
     pub jpg_size: IVec2,
@@ -27,7 +27,7 @@ impl From<ConfigLine> for JpgShow {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub enum Location {
     #[default]
     Default,
@@ -35,7 +35,7 @@ pub enum Location {
     Top,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct ObjImage {
     pub location: Location,
     pub name: String,

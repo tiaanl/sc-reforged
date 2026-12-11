@@ -1,18 +1,19 @@
 use std::{path::PathBuf, sync::Arc};
 
 use crate::{
-    engine::assets::AssetError,
+    engine::{assets::AssetError, storage::Handle},
     game::{
         config::{PlanningObjectives, load_config},
         globals,
         ui::{
-            render::window_renderer::Font,
             widgets::{
                 button_widget::create_button_widget,
+                image_display_widget::ImageDisplayWidget,
                 list_box::{ListBoxItem, ListBoxWidget},
                 scroll_bar_widget::ScrollBarWidgetBehavior,
                 time_display_widget::TimeDisplayWidget,
                 widget::Widget,
+                widget_event::WidgetEvent,
             },
             windows::{
                 window::{Window, WindowBehavior, WindowCommon},
@@ -22,11 +23,68 @@ use crate::{
     },
 };
 
+use super::window_manager_context::WindowManagerContext;
+
 pub struct MissionPlanningBehavior {
+    /// Name of the campaign being planned; selects the folder that objective
+    /// images are loaded from.
+    campaign: String,
     planning_objectives: PlanningObjectives,
+    /// List of objectives, one row per entry in `planning_objectives`.
+    objective_list: Option<Handle<Widget>>,
+    /// Main display that shows the selected objective's image.
+    image: Option<Handle<Widget>>,
 }
 
-impl WindowBehavior for MissionPlanningBehavior {}
+impl MissionPlanningBehavior {
+    /// Shows the image of the objective at `index` in the main display, or
+    /// clears the display if the objective has no image or it fails to load.
+    fn show_objective_image(&self, window: &mut WindowCommon, index: usize) {
+        let Some(image_widget) = self.image else {
+            return;
+        };
+
+        let Some(objective) = self.planning_objectives.objectives.get(index) else {
+            return;
+        };
+
+        let jpg_name = &objective.jpg_show.name;
+        let image = if jpg_name.is_empty() {
+            None
+        } else {
+            let path = PathBuf::from("textures")
+                .join("campaign_specific")
+                .join(&self.campaign)
+                .join(jpg_name)
+                .with_extension("jpg");
+            match globals::images().load(&path) {
+                Ok(image) => Some(image),
+                Err(err) => {
+                    tracing::warn!("Could not load objective image {}: {err}", path.display());
+                    None
+                }
+            }
+        };
+
+        window.send_event(image_widget, WidgetEvent::ChangeImage(image));
+    }
+}
+
+impl WindowBehavior for MissionPlanningBehavior {
+    fn on_widget_event(
+        &mut self,
+        window: &mut WindowCommon,
+        source: Handle<Widget>,
+        event: &WidgetEvent,
+        _context: &mut WindowManagerContext,
+    ) {
+        if let WidgetEvent::ListBoxSelectionChanged(Some(index)) = event
+            && Some(source) == self.objective_list
+        {
+            self.show_objective_image(window, *index);
+        }
+    }
+}
 
 /// Loads the campaign objectives and builds the mission-planning window.
 pub fn new_mission_planning_window(
@@ -55,17 +113,11 @@ pub fn new_mission_planning_window(
             planning_objectives
                 .objectives
                 .iter()
-                .map(|objective| {
-                    ListBoxItem::text_lines(
-                        objective.description.clone(),
-                        Font::TwelvePoint,
-                        None,
-                        objective.widget_dy,
-                    )
-                })
+                .map(ListBoxItem::objective)
                 .collect(),
         );
-        behavior.set_selected_index(Some(0));
+        // TODO: Set the first index active on load.
+        // behavior.set_selected_index(Some(0));
         Some(common.push_widget(Widget::new(objective_list_rect, behavior)))
     } else {
         tracing::warn!("Button advice r_obj_display not found");
@@ -147,10 +199,21 @@ pub fn new_mission_planning_window(
         context,
     ));
 
+    let mut image = None;
+    if let Some(advice) = window_base.button_advice("r_main_display")
+        && let Some(rect) = advice.resolve_rect(&window_base, context)
+    {
+        let widget = Widget::new(rect, ImageDisplayWidget::default());
+        image = Some(common.push_widget(widget));
+    }
+
     Ok(Window::new(
         common,
         MissionPlanningBehavior {
+            campaign: campaign.to_string(),
             planning_objectives,
+            objective_list,
+            image,
         },
     ))
 }

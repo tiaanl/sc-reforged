@@ -2,15 +2,18 @@ use glam::{IVec2, Vec4};
 
 use crate::{
     engine::storage::Handle,
-    game::ui::{
-        Rect, WidgetResult,
-        render::window_renderer::{Font, WindowRenderItems, WindowRenderer},
-        u32_to_color,
-        widgets::{
-            widget::{Widget, WidgetCommon},
-            widget_event::{WidgetContext, WidgetEvent},
+    game::{
+        config::{JpgShow, ObjImage, Objective},
+        ui::{
+            Rect, WidgetResult,
+            render::window_renderer::{Font, WindowRenderItems, WindowRenderer},
+            u32_to_color,
+            widgets::{
+                widget::{Widget, WidgetCommon},
+                widget_event::{WidgetContext, WidgetEvent},
+            },
+            windows::window::WindowRenderContext,
         },
-        windows::window::WindowRenderContext,
     },
 };
 
@@ -24,11 +27,16 @@ pub enum ListBoxItemKind {
         lines: Vec<String>,
         color: Option<Vec4>,
     },
+    Objective {
+        lines: Vec<String>,
+        jpg_show: JpgShow,
+        obj_imgage: ObjImage,
+    },
 }
 
 pub struct ListBoxItem {
     height: i32,
-    kind: ListBoxItemKind,
+    pub kind: ListBoxItemKind,
 }
 
 impl ListBoxItem {
@@ -50,19 +58,38 @@ impl ListBoxItem {
         }
     }
 
-    fn desired_size(&self, window_renderer: &WindowRenderer) -> IVec2 {
-        match self.kind {
-            ListBoxItemKind::Text {
-                font, ref lines, ..
-            } => {
-                let width = lines
-                    .iter()
-                    .map(|line| window_renderer.measure_text_width(line.as_bytes(), font))
-                    .max()
-                    .unwrap_or_default();
-                IVec2::new(width, self.height)
-            }
+    pub fn objective(objective: &Objective) -> Self {
+        Self {
+            height: objective
+                .widget_dy
+                .max(objective.description.len().max(1) as i32 * TEXT_LINE_HEIGHT),
+            kind: ListBoxItemKind::Objective {
+                lines: objective.description.clone(),
+                jpg_show: objective.jpg_show.clone(),
+                obj_imgage: objective.obj_image.clone(),
+            },
         }
+    }
+
+    fn desired_size(&self, window_renderer: &WindowRenderer) -> IVec2 {
+        let font = if let ListBoxItemKind::Text { font, .. } = self.kind {
+            font
+        } else {
+            Font::TwelvePoint
+        };
+
+        let lines = match self.kind {
+            ListBoxItemKind::Text { ref lines, .. }
+            | ListBoxItemKind::Objective { ref lines, .. } => lines,
+        };
+
+        let width = lines
+            .iter()
+            .map(|line| window_renderer.measure_text_width(line.as_bytes(), font))
+            .max()
+            .unwrap_or_default();
+
+        IVec2::new(width, self.height)
     }
 
     fn render(&self, rect: Rect, window_render_items: &mut WindowRenderItems) {
@@ -76,6 +103,18 @@ impl ListBoxItem {
                     let position =
                         rect.position + IVec2::Y * (line_index as i32 * TEXT_LINE_HEIGHT);
                     window_render_items.render_text(position, line.as_bytes(), font, color);
+                }
+            }
+            ListBoxItemKind::Objective { ref lines, .. } => {
+                for (line_index, line) in lines.iter().enumerate() {
+                    let position =
+                        rect.position + IVec2::Y * (line_index as i32 * TEXT_LINE_HEIGHT);
+                    window_render_items.render_text(
+                        position,
+                        line.as_bytes(),
+                        Font::TwelvePoint,
+                        None,
+                    );
                 }
             }
         }
@@ -114,6 +153,12 @@ impl ListBoxWidget {
         Self::default()
     }
 
+    /// Get the item at the given index.
+    #[inline]
+    pub fn item(&self, index: usize) -> Option<&ListBoxItem> {
+        self.items.get(index)
+    }
+
     /// Appends a row to the list.
     pub fn add_item(&mut self, item: ListBoxItem) {
         self.items.push(item);
@@ -137,8 +182,9 @@ impl ListBoxWidget {
     }
 
     /// Selects the given row, or clears selection if the index is absent or out of bounds.
-    pub fn set_selected_index(&mut self, index: Option<usize>) {
+    pub fn set_selected_index(&mut self, index: Option<usize>, context: &mut WidgetContext<'_>) {
         self.selected_index = index.filter(|&index| index < self.items.len());
+        context.notify_window(WidgetEvent::ListBoxSelectionChanged(self.selected_index));
     }
 
     /// Returns the furthest the list can scroll vertically in a viewport of
@@ -192,7 +238,7 @@ impl WidgetBehavior for ListBoxWidget {
         &mut self,
         widget: &mut WidgetCommon,
         mouse_position: IVec2,
-        _context: &mut WidgetContext<'_>,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         if self.input_disabled || self.horizontal || !widget.rect.contains(mouse_position) {
             return WidgetResult::Ignored;
@@ -201,7 +247,7 @@ impl WidgetBehavior for ListBoxWidget {
         let mut row_y = mouse_position.y - widget.rect.position.y + self.scroll_offset.y;
         for (index, item) in self.items.iter().enumerate() {
             if row_y < item.height {
-                self.set_selected_index(Some(index));
+                self.set_selected_index(Some(index), context);
                 return WidgetResult::Handled;
             }
             row_y -= item.height;

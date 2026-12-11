@@ -8,9 +8,12 @@
 
 use crate::{
     engine::storage::Handle,
-    game::ui::{
-        widgets::widget::Widget,
-        windows::{actions::WindowManagerAction, window_manager_context::WindowManagerContext},
+    game::{
+        assets::image::Image,
+        ui::{
+            widgets::widget::Widget,
+            windows::{actions::WindowManagerAction, window_manager_context::WindowManagerContext},
+        },
     },
 };
 
@@ -24,6 +27,10 @@ pub enum WidgetEvent {
     /// back, so two linked widgets (e.g. a list box and its scroll bar) don't
     /// keep notifying each other.
     ScrollFraction(f32),
+    /// The selected item in a list box have changed.
+    ListBoxSelectionChanged(Option<usize>),
+    /// The image on an ImageDisplayWidget should change.
+    ChangeImage(Option<Handle<Image>>),
     /// The widget was clicked.
     Clicked,
 }

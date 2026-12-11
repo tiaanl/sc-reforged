@@ -3,6 +3,7 @@ pub mod widget_event;
 
 // Widgets
 pub mod button_widget;
+pub mod image_display_widget;
 pub mod list_box;
 pub mod main_menu_button;
 pub mod scroll_bar_widget;
