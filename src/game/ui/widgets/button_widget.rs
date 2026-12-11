@@ -12,10 +12,11 @@ use crate::{
             widgets::{
                 text_button::TextButtonBehavior,
                 widget::{Widget, WidgetBehavior},
+                widget_event::WidgetContext,
             },
             windows::{
                 actions::WindowManagerAction, window::WindowRenderContext,
-                window_manager::WindowLayoutContext, window_manager_context::WindowManagerContext,
+                window_manager::WindowLayoutContext,
             },
         },
     },
@@ -159,7 +160,7 @@ impl WidgetBehavior for ButtonWidgetBehavior {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> crate::game::ui::WidgetResult {
         self.text_button
             .on_primary_mouse_down(widget, position, context)
@@ -169,7 +170,7 @@ impl WidgetBehavior for ButtonWidgetBehavior {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> crate::game::ui::WidgetResult {
         self.text_button
             .on_secondary_mouse_down(widget, position, context)
@@ -179,7 +180,7 @@ impl WidgetBehavior for ButtonWidgetBehavior {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> crate::game::ui::WidgetResult {
         self.text_button
             .on_primary_mouse_up(widget, position, context)
@@ -189,7 +190,7 @@ impl WidgetBehavior for ButtonWidgetBehavior {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> crate::game::ui::WidgetResult {
         self.text_button
             .on_secondary_mouse_up(widget, position, context)
@@ -199,7 +200,7 @@ impl WidgetBehavior for ButtonWidgetBehavior {
         &mut self,
         widget: &mut WidgetCommon,
         wheel_steps: i32,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> crate::game::ui::WidgetResult {
         self.text_button
             .on_mouse_wheel(widget, wheel_steps, context)

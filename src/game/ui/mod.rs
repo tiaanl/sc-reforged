@@ -7,22 +7,9 @@ pub mod windows;
 
 mod rect;
 
-use crate::{
-    engine::storage::Handle,
-    game::ui::{widgets::widget::Widget, windows::window::Window},
-};
 use glam::Vec4;
 
 pub use rect::Rect;
-
-#[derive(Clone, Copy)]
-pub struct WidgetRef(Handle<Window>, Handle<Widget>);
-
-impl WidgetRef {
-    pub fn new(window: Handle<Window>, widget: Handle<Widget>) -> Self {
-        Self(window, widget)
-    }
-}
 
 #[inline]
 pub const fn u32_to_color(value: u32) -> Vec4 {

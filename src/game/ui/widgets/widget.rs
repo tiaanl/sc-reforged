@@ -5,7 +5,8 @@ use glam::IVec2;
 use crate::game::ui::{
     Rect, WidgetResult,
     render::window_renderer::WindowRenderItems,
-    windows::{window::WindowRenderContext, window_manager_context::WindowManagerContext},
+    widgets::widget_event::{WidgetContext, WidgetEvent},
+    windows::window::WindowRenderContext,
 };
 
 pub trait WidgetBehavior: Any {
@@ -13,7 +14,7 @@ pub trait WidgetBehavior: Any {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         let _ = widget;
         let _ = position;
@@ -25,7 +26,7 @@ pub trait WidgetBehavior: Any {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         let _ = widget;
         let _ = position;
@@ -37,7 +38,7 @@ pub trait WidgetBehavior: Any {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         let _ = widget;
         let _ = position;
@@ -49,7 +50,7 @@ pub trait WidgetBehavior: Any {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         let _ = widget;
         let _ = position;
@@ -61,12 +62,25 @@ pub trait WidgetBehavior: Any {
         &mut self,
         widget: &mut WidgetCommon,
         wheel_steps: i32,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         let _ = widget;
         let _ = wheel_steps;
         let _ = context;
         WidgetResult::Ignored
+    }
+
+    /// Handles an event sent to this widget by a sibling widget or by the
+    /// owning window.
+    fn on_event(
+        &mut self,
+        widget: &mut WidgetCommon,
+        event: &WidgetEvent,
+        context: &mut WidgetContext<'_>,
+    ) {
+        let _ = widget;
+        let _ = event;
+        let _ = context;
     }
 
     fn update(&mut self, widget: &mut WidgetCommon, delta_time: f32) {
@@ -140,7 +154,7 @@ impl Widget {
     pub fn on_primary_mouse_down(
         &mut self,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         if let Some(ref mut behavior) = self.behavior {
             return behavior.on_primary_mouse_down(&mut self.common, position, context);
@@ -151,7 +165,7 @@ impl Widget {
     pub fn on_secondary_mouse_down(
         &mut self,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         if let Some(ref mut behavior) = self.behavior {
             return behavior.on_secondary_mouse_down(&mut self.common, position, context);
@@ -162,7 +176,7 @@ impl Widget {
     pub fn on_primary_mouse_up(
         &mut self,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         if let Some(ref mut behavior) = self.behavior {
             return behavior.on_primary_mouse_up(&mut self.common, position, context);
@@ -173,7 +187,7 @@ impl Widget {
     pub fn on_secondary_mouse_up(
         &mut self,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         if let Some(ref mut behavior) = self.behavior {
             return behavior.on_secondary_mouse_up(&mut self.common, position, context);
@@ -184,12 +198,19 @@ impl Widget {
     pub fn on_mouse_wheel(
         &mut self,
         wheel_steps: i32,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         if let Some(ref mut behavior) = self.behavior {
             return behavior.on_mouse_wheel(&mut self.common, wheel_steps, context);
         }
         WidgetResult::Ignored
+    }
+
+    /// Delivers an event to the widget's behavior.
+    pub fn on_event(&mut self, event: &WidgetEvent, context: &mut WidgetContext<'_>) {
+        if let Some(ref mut behavior) = self.behavior {
+            behavior.on_event(&mut self.common, event, context);
+        }
     }
 
     pub fn update(&mut self, delta: f32) {

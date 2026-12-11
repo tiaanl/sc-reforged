@@ -4,10 +4,8 @@ use crate::game::ui::{
     WidgetResult,
     render::window_renderer::{Font, WindowRenderItems, WindowRenderer},
     widgets::widget::{WidgetBehavior, WidgetCommon},
-    windows::{
-        actions::WindowManagerAction, window::WindowRenderContext,
-        window_manager_context::WindowManagerContext,
-    },
+    widgets::widget_event::{WidgetContext, WidgetEvent},
+    windows::{actions::WindowManagerAction, window::WindowRenderContext},
 };
 
 #[derive(Default)]
@@ -42,7 +40,7 @@ impl WidgetBehavior for TextButtonBehavior {
         &mut self,
         _widget: &mut WidgetCommon,
         _position: IVec2,
-        _context: &mut WindowManagerContext,
+        _context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         if self.is_disabled {
             return WidgetResult::Ignored;
@@ -60,7 +58,7 @@ impl WidgetBehavior for TextButtonBehavior {
         &mut self,
         _widget: &mut WidgetCommon,
         _position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         tracing::info!("TextButton::on_primary_mouse_up");
 
@@ -79,6 +77,8 @@ impl WidgetBehavior for TextButtonBehavior {
         if let Some(on_click) = self.on_click.as_mut() {
             on_click();
         }
+
+        context.notify_window(WidgetEvent::Clicked);
 
         WidgetResult::Capture
     }

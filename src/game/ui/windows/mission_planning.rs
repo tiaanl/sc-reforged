@@ -46,7 +46,7 @@ pub fn new_mission_planning_window(
     let window = WindowBuilder::new(rect)
         .with_window_base(Arc::clone(&window_base), context)
         .build(|common| {
-            if let Some(objective_list_rect) = common
+            let objective_list = if let Some(objective_list_rect) = common
                 .window_base
                 .as_ref()
                 .and_then(|wb| wb.resolve_button_advice("r_obj_display", context))
@@ -67,11 +67,11 @@ pub fn new_mission_planning_window(
                         .collect(),
                 );
                 behavior.set_selected_index(Some(0));
-                let objective_list = Widget::new(objective_list_rect, Box::new(behavior));
-                common.push_widget(objective_list);
+                Some(common.push_widget(Widget::new(objective_list_rect, Box::new(behavior))))
             } else {
                 tracing::warn!("Button advice r_obj_display not found");
-            }
+                None
+            };
 
             {
                 // Launch button.
@@ -114,25 +114,21 @@ pub fn new_mission_planning_window(
                     if let Some(button_advice) = wb.button_advice("b_obj_scrl_bar")
                         && let Some(rect) = button_advice.resolve_rect(&wb, context)
                     {
-                        let scroll_bar = Widget::new(rect, Box::new(ScrollBarWidgetBehavior));
+                        // TODO: Draw with the advice's sprite, like the original
+                        // Sprite_Scroll_Bar_Widget.
+                        let scroll_bar = common.push_widget(Widget::new(
+                            rect,
+                            Box::new(ScrollBarWidgetBehavior::new(objective_list)),
+                        ));
 
-                        common.push_widget(scroll_bar);
+                        // Link the list back so it can keep the scroll bar in sync.
+                        if let Some(list) = objective_list
+                            .and_then(|handle| common.widgets.get_mut(handle))
+                            .and_then(|widget| widget.behavior_mut::<ListBoxWidget>())
+                        {
+                            list.scroll_bar_widget = Some(scroll_bar);
+                        }
                     }
-
-                    /*
-                        Button_Advice* advice = m_window_base->Get_Button_Advice(Hash_String("b_obj_scrl_bar"));
-                        Sprite_Scroll_Bar_Widget* scroll = new Sprite_Scroll_Bar_Widget(
-                            advice->m_left,
-                            advice->m_top,
-                            advice->m_width,
-                            advice->m_height,
-                            g_interface_textures->Get_Sprite(advice->m_sequence_index),
-                            advice->m_pressed_frame
-                        );
-                        Add_Child_Widget(scroll);
-                        scroll->Set_Action_Target(m_objectives);
-                        m_objectives->m_scroll_bar_widget = scroll;
-                    */
                 }
             }
 

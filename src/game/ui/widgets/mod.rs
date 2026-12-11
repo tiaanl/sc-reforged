@@ -1,5 +1,5 @@
 pub mod widget;
-pub mod widget_message;
+pub mod widget_event;
 
 // Widgets
 pub mod button_widget;

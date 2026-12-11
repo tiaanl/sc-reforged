@@ -14,11 +14,9 @@ use crate::{
             widgets::{
                 text_button::TextButtonBehavior,
                 widget::{Widget, WidgetBehavior, WidgetCommon},
+                widget_event::WidgetContext,
             },
-            windows::{
-                actions::WindowManagerAction, window::WindowRenderContext,
-                window_manager_context::WindowManagerContext,
-            },
+            windows::{actions::WindowManagerAction, window::WindowRenderContext},
         },
     },
 };
@@ -110,7 +108,7 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         tracing::info!("Mouse down on {}!", &self.text_button.text);
         self.text_button
@@ -121,7 +119,7 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         &mut self,
         widget: &mut WidgetCommon,
         position: IVec2,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         self.text_button
             .on_primary_mouse_up(widget, position, context)

@@ -19,7 +19,10 @@ use crate::{
                 window_renderer::{WindowRenderItems, WindowRenderer},
             },
             u32_to_color,
-            widgets::widget::Widget,
+            widgets::{
+                widget::Widget,
+                widget_event::{QueuedWidgetEvent, WidgetContext, WidgetEvent, WidgetEventQueue},
+            },
             windows::{
                 window_manager::WindowLayoutContext, window_manager_context::WindowManagerContext,
             },
@@ -34,6 +37,11 @@ pub struct WindowRenderContext<'a> {
     pub render_context: &'a mut RenderContext,
     pub window_renderer: &'a WindowRenderer,
 }
+
+/// Maximum number of times queued widget events are drained in one dispatch.
+/// Delivering an event can queue more events; this stops widgets that keep
+/// notifying each other from hanging the game.
+const MAX_EVENT_PASSES: usize = 8;
 
 pub trait WindowBehavior {
     /// Allow each [Window] to have its own update behavior.
@@ -52,6 +60,22 @@ pub trait WindowBehavior {
     ) {
         window.render_geometries(render_items);
         window.render_widgets(context, render_items);
+    }
+
+    /// Handles an event that the widget `source` sent to this window, e.g.
+    /// [`WidgetEvent::Clicked`]. Use [`WindowCommon::send_event`] to pass
+    /// events on to other widgets.
+    fn on_widget_event(
+        &mut self,
+        window: &mut WindowCommon,
+        source: Handle<Widget>,
+        event: &WidgetEvent,
+        context: &mut WindowManagerContext,
+    ) {
+        let _ = window;
+        let _ = source;
+        let _ = event;
+        let _ = context;
     }
 }
 
@@ -89,6 +113,9 @@ pub struct WindowCommon {
 
     /// The widget that captured the mouse on mouse-down, if any.
     pub capture_widget: Option<Handle<Widget>>,
+
+    /// Events waiting to be delivered to this window's widgets or behavior.
+    events: WidgetEventQueue,
 }
 
 impl WindowCommon {
@@ -97,6 +124,12 @@ impl WindowCommon {
         let handle = self.widgets.insert(widget);
         self.z_order.push(handle);
         handle
+    }
+
+    /// Queues `event` for the widget `target`. It is delivered after the
+    /// current input or update call returns.
+    pub fn send_event(&mut self, target: Handle<Widget>, event: WidgetEvent) {
+        self.events.send_to_widget(target, event);
     }
 
     pub fn update_widgets(&mut self, delta: f32) {
@@ -170,15 +203,9 @@ impl Window {
             return WidgetResult::Ignored;
         };
 
-        let Some(top_level_widget) = self.common.widgets.get_mut(top_level_handle) else {
-            return WidgetResult::Ignored;
-        };
-
-        if !top_level_widget.common.accepts_input {
-            return WidgetResult::Ignored;
-        }
-
-        let result = top_level_widget.on_primary_mouse_down(position, context);
+        let result = self.call_widget(top_level_handle, context, |widget, context| {
+            widget.on_primary_mouse_down(position, context)
+        });
 
         if matches!(result, WidgetResult::Capture) {
             self.common.capture_widget = Some(top_level_handle);
@@ -192,11 +219,10 @@ impl Window {
         position: IVec2,
         context: &mut WindowManagerContext,
     ) -> WidgetResult {
-        if let Some(handle) = self.common.capture_widget {
-            if let Some(widget) = self.common.widgets.get_mut(handle) {
-                widget.on_primary_mouse_up(position, context);
-            }
-            self.common.capture_widget = None;
+        if let Some(handle) = self.common.capture_widget.take() {
+            self.call_widget(handle, context, |widget, context| {
+                widget.on_primary_mouse_up(position, context)
+            });
         }
 
         // for widget in self.common.widgets.iter_mut().rev() {
@@ -243,17 +269,58 @@ impl Window {
         wheel_steps: i32,
         context: &mut WindowManagerContext,
     ) -> WidgetResult {
-        let Some(widget) = self
-            .top_level_input_widget(position)
-            .and_then(|handle| self.common.widgets.get_mut(handle))
-        else {
+        let Some(handle) = self.top_level_input_widget(position) else {
             return WidgetResult::Ignored;
         };
-        widget.on_mouse_wheel(wheel_steps, context)
+        self.call_widget(handle, context, |widget, context| {
+            widget.on_mouse_wheel(wheel_steps, context)
+        })
     }
 
-    pub fn update(&mut self, delta: f32) {
-        self.behavior.update(&mut self.common, delta)
+    /// Advances the window and delivers any widget events queued while doing
+    /// so.
+    pub fn update(&mut self, delta: f32, context: &mut WindowManagerContext) {
+        self.behavior.update(&mut self.common, delta);
+        self.dispatch_events(context);
+    }
+
+    /// Delivers queued widget events until none are left. Events queued while
+    /// delivering are delivered too, up to [`MAX_EVENT_PASSES`] rounds; any
+    /// still waiting after that are dropped with a warning.
+    pub fn dispatch_events(&mut self, context: &mut WindowManagerContext) {
+        for _ in 0..MAX_EVENT_PASSES {
+            let events = self.common.events.take();
+            if events.is_empty() {
+                return;
+            }
+
+            for event in events {
+                match event {
+                    QueuedWidgetEvent::ToWidget { target, event } => {
+                        let Some(widget) = self.common.widgets.get_mut(target) else {
+                            tracing::warn!(
+                                "widget event {event:?} sent to missing widget {target}"
+                            );
+                            continue;
+                        };
+                        let mut widget_context =
+                            WidgetContext::new(target, &mut self.common.events, context);
+                        widget.on_event(&event, &mut widget_context);
+                    }
+                    QueuedWidgetEvent::ToWindow { source, event } => {
+                        self.behavior
+                            .on_widget_event(&mut self.common, source, &event, context);
+                    }
+                }
+            }
+        }
+
+        if !self.common.events.is_empty() {
+            tracing::warn!(
+                "widget events still queued after {MAX_EVENT_PASSES} passes; dropping them"
+            );
+            self.common.events.clear();
+        }
     }
 
     pub fn render(
@@ -263,6 +330,27 @@ impl Window {
     ) {
         self.behavior
             .render(&mut self.common, context, render_items);
+    }
+
+    /// Calls `f` with the widget `handle` and a [`WidgetContext`] for it, then
+    /// delivers any events it queued. Returns [`WidgetResult::Ignored`] if the
+    /// widget doesn't exist.
+    fn call_widget(
+        &mut self,
+        handle: Handle<Widget>,
+        context: &mut WindowManagerContext,
+        f: impl FnOnce(&mut Widget, &mut WidgetContext<'_>) -> WidgetResult,
+    ) -> WidgetResult {
+        let Some(widget) = self.common.widgets.get_mut(handle) else {
+            return WidgetResult::Ignored;
+        };
+
+        let mut widget_context = WidgetContext::new(handle, &mut self.common.events, context);
+        let result = f(widget, &mut widget_context);
+
+        self.dispatch_events(context);
+
+        result
     }
 
     /// Returns the topmost visible, input-accepting widget at the window-local
@@ -465,6 +553,8 @@ impl<'a> WindowBuilder<'a> {
             widgets: Storage::default(),
             z_order: Vec::default(),
             capture_widget: None,
+
+            events: WidgetEventQueue::default(),
         };
 
         let behavior = Box::new(create(&mut common)?);

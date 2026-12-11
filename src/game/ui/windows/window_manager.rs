@@ -368,7 +368,7 @@ impl WindowManager {
         self.update_hover();
         for handle in self.z_order.iter() {
             if let Some(window) = self.windows.get_mut(*handle) {
-                window.update(delta_time);
+                window.update(delta_time, &mut self.window_manager_context);
             }
         }
     }

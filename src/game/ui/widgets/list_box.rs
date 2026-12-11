@@ -1,14 +1,17 @@
 use glam::{IVec2, Vec4};
 
-use crate::game::ui::{
-    Rect, WidgetRef, WidgetResult,
-    render::window_renderer::{Font, WindowRenderItems, WindowRenderer},
-    u32_to_color,
-    widgets::{
-        widget::WidgetCommon,
-        widget_message::{WidgetMessage, WidgetMessageKind},
+use crate::{
+    engine::storage::Handle,
+    game::ui::{
+        Rect, WidgetResult,
+        render::window_renderer::{Font, WindowRenderItems, WindowRenderer},
+        u32_to_color,
+        widgets::{
+            widget::{Widget, WidgetCommon},
+            widget_event::{WidgetContext, WidgetEvent},
+        },
+        windows::window::WindowRenderContext,
     },
-    windows::{window::WindowRenderContext, window_manager_context::WindowManagerContext},
 };
 
 use super::widget::WidgetBehavior;
@@ -86,8 +89,9 @@ pub struct ListBoxWidget {
     scroll_offset: IVec2,
     selected_index: Option<usize>,
 
-    /// When the scroll offset changes, we send messages to this widget.
-    pub scroll_bar_widget: Option<WidgetRef>,
+    /// Sibling scroll bar that is sent [`WidgetEvent::ScrollFraction`]
+    /// whenever the list scrolls itself (e.g. with the mouse wheel).
+    pub scroll_bar_widget: Option<Handle<Widget>>,
 
     pub render_panel_background: bool,
     pub force_flat_background: bool,
@@ -122,6 +126,11 @@ impl ListBoxWidget {
         self.scroll_offset = IVec2::ZERO;
     }
 
+    /// Returns how far the content is scrolled, in pixels.
+    pub fn scroll_offset(&self) -> IVec2 {
+        self.scroll_offset
+    }
+
     /// Returns the index of the selected row.
     pub fn selected_index(&self) -> Option<usize> {
         self.selected_index
@@ -131,6 +140,51 @@ impl ListBoxWidget {
     pub fn set_selected_index(&mut self, index: Option<usize>) {
         self.selected_index = index.filter(|&index| index < self.items.len());
     }
+
+    /// Returns the furthest the list can scroll vertically in a viewport of
+    /// `viewport_height` pixels.
+    fn max_scroll(&self, viewport_height: i32) -> i32 {
+        let content_height: i32 = self.items.iter().map(|item| item.height).sum();
+        (content_height - viewport_height).max(0)
+    }
+
+    /// Returns the vertical scroll position as a fraction of the scrollable
+    /// range, or `0.0` when the content fits in the viewport.
+    fn scroll_fraction(&self, viewport_height: i32) -> f32 {
+        let max_scroll = self.max_scroll(viewport_height);
+        if max_scroll == 0 {
+            0.0
+        } else {
+            self.scroll_offset.y as f32 / max_scroll as f32
+        }
+    }
+
+    /// Scrolls vertically to `fraction` of the scrollable range. When
+    /// `snap_scroll_to_item_extent` is set, the offset is rounded down to a
+    /// multiple of the last item's height.
+    fn scroll_to_fraction(&mut self, viewport_height: i32, fraction: f32) {
+        let max_scroll = self.max_scroll(viewport_height);
+        let mut position = ((max_scroll as f32 * fraction) as i32).min(max_scroll);
+
+        if self.snap_scroll_to_item_extent
+            && let Some(item_height) = self.items.last().map(|item| item.height)
+            && item_height > 0
+        {
+            position -= position % item_height;
+        }
+
+        self.scroll_offset.y = position.max(0);
+    }
+
+    /// Tells the linked scroll bar, if any, where the list is scrolled to.
+    fn sync_scroll_bar(&self, viewport_height: i32, context: &mut WidgetContext<'_>) {
+        if let Some(scroll_bar) = self.scroll_bar_widget {
+            context.send(
+                scroll_bar,
+                WidgetEvent::ScrollFraction(self.scroll_fraction(viewport_height)),
+            );
+        }
+    }
 }
 
 impl WidgetBehavior for ListBoxWidget {
@@ -138,7 +192,7 @@ impl WidgetBehavior for ListBoxWidget {
         &mut self,
         widget: &mut WidgetCommon,
         mouse_position: IVec2,
-        _context: &mut WindowManagerContext,
+        _context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         if self.input_disabled || self.horizontal || !widget.rect.contains(mouse_position) {
             return WidgetResult::Ignored;
@@ -159,14 +213,13 @@ impl WidgetBehavior for ListBoxWidget {
         &mut self,
         widget: &mut WidgetCommon,
         wheel_steps: i32,
-        context: &mut WindowManagerContext,
+        context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         if self.mouse_wheel_disabled || self.horizontal {
             return WidgetResult::Ignored;
         }
 
-        let content_height: i32 = self.items.iter().map(|item| item.height).sum();
-        let max_scroll = (content_height - widget.rect.size.y).max(0);
+        let max_scroll = self.max_scroll(widget.rect.size.y);
         let distance = wheel_steps.saturating_mul(3 * TEXT_LINE_HEIGHT);
         let target = self
             .scroll_offset
@@ -177,15 +230,25 @@ impl WidgetBehavior for ListBoxWidget {
             return WidgetResult::Ignored;
         }
 
-        if let Some(scroll_bar_ref) = self.scroll_bar_widget {
-            context.post_message(WidgetMessage::new(
-                scroll_bar_ref,
-                WidgetMessageKind::ListScrollOffsetChanged(self.scroll_offset),
-            ));
-        }
-
         self.scroll_offset.y = target;
+        self.sync_scroll_bar(widget.rect.size.y, context);
+
         WidgetResult::Handled
+    }
+
+    fn on_event(
+        &mut self,
+        widget: &mut WidgetCommon,
+        event: &WidgetEvent,
+        _context: &mut WidgetContext<'_>,
+    ) {
+        // TODO: Horizontal list boxes don't scroll yet.
+        if let WidgetEvent::ScrollFraction(fraction) = *event
+            && !self.horizontal
+        {
+            // Don't sync the scroll bar here; it is the one that sent this.
+            self.scroll_to_fraction(widget.rect.size.y, fraction);
+        }
     }
 
     fn render(
