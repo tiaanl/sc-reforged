@@ -83,6 +83,11 @@ impl WidgetBehavior for TextButtonBehavior {
         WidgetResult::Capture
     }
 
+    fn on_mouse_leave(&mut self, _widget: &mut WidgetCommon) {
+        // Releasing the button away from the widget cancels the click.
+        self.is_pressed = false;
+    }
+
     fn render(
         &mut self,
         widget: &mut WidgetCommon,

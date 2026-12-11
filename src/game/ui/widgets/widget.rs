@@ -70,6 +70,13 @@ pub trait WidgetBehavior: Any {
         WidgetResult::Ignored
     }
 
+    /// Called when the widget holds the mouse capture and the pointer is no
+    /// longer over it, e.g. when the primary button is released outside the
+    /// widget. Widgets should drop any pressed state here without activating.
+    fn on_mouse_leave(&mut self, widget: &mut WidgetCommon) {
+        let _ = widget;
+    }
+
     /// Handles an event sent to this widget by a sibling widget or by the
     /// owning window.
     fn on_event(
@@ -207,6 +214,12 @@ impl Widget {
     ) -> WidgetResult {
         self.behavior
             .on_mouse_wheel(&mut self.common, wheel_steps, context)
+    }
+
+    /// Tells the widget that the pointer left it while it held the mouse
+    /// capture.
+    pub fn on_mouse_leave(&mut self) {
+        self.behavior.on_mouse_leave(&mut self.common);
     }
 
     /// Delivers an event to the widget's behavior.

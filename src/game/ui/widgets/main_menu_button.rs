@@ -121,6 +121,10 @@ impl WidgetBehavior for MainMenuButtonBehavior {
             .on_primary_mouse_up(widget, position, context)
     }
 
+    fn on_mouse_leave(&mut self, widget: &mut WidgetCommon) {
+        self.text_button.on_mouse_leave(widget)
+    }
+
     fn update(&mut self, widget: &mut WidgetCommon, delta_time: f32) {
         self.hover_animation
             .update(widget.hovered && !self.text_button.is_disabled, delta_time);

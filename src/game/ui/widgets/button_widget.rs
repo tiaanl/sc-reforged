@@ -205,6 +205,10 @@ impl WidgetBehavior for ButtonWidgetBehavior {
             .on_mouse_wheel(widget, wheel_steps, context)
     }
 
+    fn on_mouse_leave(&mut self, widget: &mut WidgetCommon) {
+        self.text_button.on_mouse_leave(widget)
+    }
+
     fn update(&mut self, widget: &mut WidgetCommon, delta_time: f32) {
         self.text_button.update(widget, delta_time)
     }

@@ -258,36 +258,42 @@ impl Window {
         result
     }
 
+    /// Releases the widget that captured the primary mouse-down.
+    ///
+    /// `position` is window-local, or `None` if the pointer is no longer over
+    /// the surface. The captured widget only receives the mouse-up (and so
+    /// activates) when the release is inside both the window and the widget;
+    /// otherwise it is told the pointer left so it can drop its pressed state.
     pub fn on_primary_mouse_up(
         &mut self,
-        position: IVec2,
+        position: Option<IVec2>,
         context: &mut WindowManagerContext,
     ) -> WidgetResult {
-        if let Some(handle) = self.common.capture_widget.take() {
-            self.call_widget(handle, context, |widget, context| {
+        let Some(handle) = self.common.capture_widget.take() else {
+            return WidgetResult::Ignored;
+        };
+
+        let window_bounds = Rect::from_size(self.common.rect.size);
+        let release_on_widget = position.filter(|&position| {
+            window_bounds.contains(position)
+                && self
+                    .common
+                    .widgets
+                    .get(handle)
+                    .is_some_and(|widget| widget.common.rect.contains(position))
+        });
+
+        match release_on_widget {
+            Some(position) => self.call_widget(handle, context, |widget, context| {
                 widget.on_primary_mouse_up(position, context)
-            });
+            }),
+            None => {
+                if let Some(widget) = self.common.widgets.get_mut(handle) {
+                    widget.on_mouse_leave();
+                }
+                WidgetResult::Ignored
+            }
         }
-
-        // for widget in self.common.widgets.iter_mut().rev() {
-        //     let result = widget.on_primary_mouse_down(position, context);
-        //     if !result.ignored() {
-        //         return result;
-        //     }
-        // }
-
-        // // Give the remaining widgets a chance to clear any pressed state even
-        // // when the cursor was released outside their bounds.
-        // for widget in self.common.widgets.iter_mut().rev() {
-        //     // let result = widget.on_primary_mouse_up(position, context);
-
-        //     // if matches!(result, EventResult::Handled) {
-        //     //     return result;
-        //     // }
-        //     todo!()
-        // }
-
-        WidgetResult::Ignored
     }
 
     pub fn on_secondary_mouse_down(

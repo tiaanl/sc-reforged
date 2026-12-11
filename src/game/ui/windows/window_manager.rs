@@ -59,6 +59,10 @@ pub struct WindowManager {
     /// The index of the current modal window in `z_order`, if any.
     modal_window: Option<usize>,
 
+    /// The window whose widget captured the primary mouse-down. The matching
+    /// mouse-up is sent to this window wherever the pointer is released.
+    capture_window: Option<Handle<Window>>,
+
     /// The current position of the mouse in surface coordinates. None if the
     /// mouse has left the surface.
     mouse_position: Option<IVec2>,
@@ -76,6 +80,7 @@ impl WindowManager {
         self.windows.clear();
         self.z_order.clear();
         self.modal_window = None;
+        self.capture_window = None;
     }
 
     /// Push a new window onto the stack. Modal and always-on-top windows go on
@@ -172,105 +177,92 @@ impl WindowManager {
         self.window_manager_context.take_actions()
     }
 
+    /// Sends a mouse-down to the topmost window under the cursor. While a
+    /// modal window is open, only the modal window can receive it and all
+    /// mouse-downs are consumed.
     fn dispatch_mouse_down(&mut self, button: MouseButton) -> bool {
         let Some(position) = self.mouse_position else {
             return self.modal_window.is_some();
         };
 
         match button {
-            MouseButton::Left => self.primary_button_down = true,
+            MouseButton::Left => {
+                self.primary_button_down = true;
+                // A capture can outlive its mouse-up if the release was never
+                // delivered (e.g. focus loss); cancel it before a new press.
+                self.release_capture(None);
+            }
             MouseButton::Right => self.secondary_button_down = true,
             _ => {}
         }
 
-        if let Some(modal_index) = self.modal_window
-            && let Some(window) = self
-                .z_order
-                .get(modal_index)
-                .and_then(|handle| self.windows.get_mut(*handle))
-        {
-            let _ = Self::try_mouse_down_on_window(
-                window,
-                position,
-                button,
-                &mut self.window_manager_context,
-            );
-            return true;
-        }
-
-        for handle in self.z_order.iter().rev() {
-            let Some(window) = self.windows.get_mut(*handle) else {
-                continue;
-            };
-
-            match Self::try_mouse_down_on_window(
-                window,
-                position,
-                button,
-                &mut self.window_manager_context,
-            ) {
-                None => {}
-                Some(_) => return true,
-            }
-
-            // TODO: Handle dragging and capture results.
-
-            /*
-            switch (result) {
-            case Begin_Window_Drag:
-                m_mouse_down_window = window;
-                m_mouse_down_mode = Drag_Window;
-                m_drag_start_local_x = local_x;
-                m_drag_start_local_y = local_y;
-                Bring_Window_To_Front(true);
-                return true;
-
-            case Capture_Mouse:
-            case Capture_Mouse_Alternate:
-                m_mouse_down_window = window;
-                m_mouse_down_mode = Captured_Mouse;
-                Bring_Window_To_Front(true);
-                return true;
-
-            case Capture_Mouse_No_Focus:
-                m_mouse_down_window = window;
-                m_mouse_down_mode = Special_Capture;
-                Bring_Window_To_Front(false);
-                return true;
-
-            default:
-                // Even if no capture/drag state is entered,
-                // the click was still consumed by this window.
-                return true;
-            }
-            */
-        }
-
-        false
-    }
-
-    fn try_mouse_down_on_window(
-        window: &mut Window,
-        position: IVec2,
-        button: MouseButton,
-        context: &mut WindowManagerContext,
-    ) -> Option<WidgetResult> {
-        if !is_input_candidate(window, position) {
-            return None;
-        }
+        let Some(handle) = self.top_level_window(position) else {
+            return self.modal_window.is_some();
+        };
+        let Some(window) = self.windows.get_mut(handle) else {
+            return self.modal_window.is_some();
+        };
 
         let local = position - window.common.rect.position;
+        let context = &mut self.window_manager_context;
 
-        Some(match button {
+        let result = match button {
             MouseButton::Left => window.on_primary_mouse_down(local, context),
             MouseButton::Right => window.on_secondary_mouse_down(local, context),
             _ => WidgetResult::Ignored,
-        })
+        };
+
+        if button == MouseButton::Left && matches!(result, WidgetResult::Capture) {
+            self.capture_window = Some(handle);
+        }
+
+        // TODO: Handle dragging and the remaining capture results.
+
+        /*
+        switch (result) {
+        case Begin_Window_Drag:
+            m_mouse_down_window = window;
+            m_mouse_down_mode = Drag_Window;
+            m_drag_start_local_x = local_x;
+            m_drag_start_local_y = local_y;
+            Bring_Window_To_Front(true);
+            return true;
+
+        case Capture_Mouse:
+        case Capture_Mouse_Alternate:
+            m_mouse_down_window = window;
+            m_mouse_down_mode = Captured_Mouse;
+            Bring_Window_To_Front(true);
+            return true;
+
+        case Capture_Mouse_No_Focus:
+            m_mouse_down_window = window;
+            m_mouse_down_mode = Special_Capture;
+            Bring_Window_To_Front(false);
+            return true;
+
+        default:
+            // Even if no capture/drag state is entered,
+            // the click was still consumed by this window.
+            return true;
+        }
+        */
+
+        // The click was consumed by this window even if no widget took it.
+        true
     }
 
+    /// Sends a mouse-up. A primary release goes to the window that captured
+    /// the matching mouse-down, wherever the pointer is; any other release
+    /// goes to the topmost window under the cursor.
     fn dispatch_mouse_up(&mut self, button: MouseButton) -> bool {
         match button {
-            MouseButton::Left => self.primary_button_down = false,
+            MouseButton::Left => {
+                self.primary_button_down = false;
+                if self.release_capture(self.mouse_position) {
+                    return true;
+                }
+            }
             MouseButton::Right => self.secondary_button_down = false,
             _ => {}
         }
@@ -279,10 +271,6 @@ impl WindowManager {
             return self.modal_window.is_some();
         };
 
-        // TODO: Match the original manager more closely once we track mouse
-        // capture / drag state. In Ghidra the mouse-up path is routed through
-        // the captured or mouse-down window, not by re-hit-testing the current
-        // topmost window under the cursor.
         let Some(window) = self
             .top_level_window(mouse_position)
             .and_then(|handle| self.windows.get_mut(handle))
@@ -290,22 +278,29 @@ impl WindowManager {
             return self.modal_window.is_some();
         };
 
-        let local = mouse_position - window.common.rect.position;
-
-        let context = &mut self.window_manager_context;
-
-        match button {
-            MouseButton::Left => {
-                let _ = window.on_primary_mouse_up(local, context);
-            }
-            MouseButton::Right => {
-                let _ = window.on_secondary_mouse_up(local, context);
-            }
-            _ => {}
+        if button == MouseButton::Right {
+            let local = mouse_position - window.common.rect.position;
+            let _ = window.on_secondary_mouse_up(local, &mut self.window_manager_context);
         }
 
-        // TODO: Clear transient drag items and finalize any captured-mouse
-        // state like the original manager does after mouse-up.
+        // TODO: Clear transient drag items like the original manager does
+        // after mouse-up.
+        true
+    }
+
+    /// Sends a primary mouse-up at the surface `position` (`None` if the
+    /// pointer is off the surface) to the capture window, if any, and clears
+    /// the capture. Returns true if there was a capture to release.
+    fn release_capture(&mut self, position: Option<IVec2>) -> bool {
+        let Some(handle) = self.capture_window.take() else {
+            return false;
+        };
+
+        if let Some(window) = self.windows.get_mut(handle) {
+            let local = position.map(|position| position - window.common.rect.position);
+            let _ = window.on_primary_mouse_up(local, &mut self.window_manager_context);
+        }
+
         true
     }
 
@@ -403,4 +398,141 @@ impl WindowManager {
 #[inline]
 fn is_input_candidate(window: &Window, position: IVec2) -> bool {
     window.common.visible && window.common.enabled && window.hit_test(position)
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::UVec2;
+
+    use super::*;
+    use crate::game::ui::{
+        Rect,
+        widgets::{text_button::TextButtonBehavior, widget::Widget},
+        windows::window::{DefaultWindowBehavior, WindowCommon},
+    };
+
+    /// Window-local rect of the test button.
+    const BUTTON_RECT: Rect = Rect {
+        position: IVec2::new(10, 10),
+        size: IVec2::new(50, 20),
+    };
+
+    /// Creates a window at `rect` holding a single button that posts
+    /// [`WindowManagerAction::Quit`] when clicked.
+    fn window_with_button(rect: Rect) -> Window {
+        let mut common = WindowCommon::new(rect);
+        common.push_widget(Widget::new(
+            BUTTON_RECT,
+            TextButtonBehavior {
+                action: Some(WindowManagerAction::Quit),
+                ..Default::default()
+            },
+        ));
+        Window::new(common, DefaultWindowBehavior)
+    }
+
+    /// Returns the pressed state of the button in the window at `z_index`.
+    fn button_pressed(manager: &WindowManager, z_index: usize) -> bool {
+        let window = manager.windows.get(manager.z_order[z_index]).unwrap();
+        let handle = window.common.z_order[0];
+        window
+            .common
+            .widgets
+            .get(handle)
+            .and_then(|widget| widget.behavior::<TextButtonBehavior>())
+            .unwrap()
+            .is_pressed
+    }
+
+    fn move_to(manager: &mut WindowManager, x: u32, y: u32) {
+        manager.input(&InputEvent::MouseMove(UVec2::new(x, y)));
+    }
+
+    fn press(manager: &mut WindowManager) {
+        manager.input(&InputEvent::MouseDown(MouseButton::Left));
+    }
+
+    fn release(manager: &mut WindowManager) {
+        manager.input(&InputEvent::MouseUp(MouseButton::Left));
+    }
+
+    fn clicked(manager: &mut WindowManager) -> bool {
+        manager
+            .take_actions()
+            .iter()
+            .any(|action| matches!(action, WindowManagerAction::Quit))
+    }
+
+    #[test]
+    fn release_on_button_clicks() {
+        let mut manager = WindowManager::default();
+        manager.push(window_with_button(Rect::new(
+            IVec2::new(100, 50),
+            IVec2::splat(100),
+        )));
+
+        move_to(&mut manager, 120, 65);
+        press(&mut manager);
+        assert!(button_pressed(&manager, 0));
+        release(&mut manager);
+
+        assert!(clicked(&mut manager));
+        assert!(!button_pressed(&manager, 0));
+        assert!(manager.capture_window.is_none());
+    }
+
+    #[test]
+    fn release_off_button_in_same_window_cancels_click() {
+        let mut manager = WindowManager::default();
+        manager.push(window_with_button(Rect::from_size(IVec2::splat(100))));
+
+        move_to(&mut manager, 20, 15);
+        press(&mut manager);
+        move_to(&mut manager, 80, 80);
+        release(&mut manager);
+
+        assert!(!clicked(&mut manager));
+        assert!(!button_pressed(&manager, 0));
+    }
+
+    #[test]
+    fn release_over_other_window_cancels_click_and_capture() {
+        let mut manager = WindowManager::default();
+        manager.push(window_with_button(Rect::from_size(IVec2::splat(100))));
+        manager.push(window_with_button(Rect::new(
+            IVec2::new(200, 0),
+            IVec2::splat(100),
+        )));
+
+        move_to(&mut manager, 20, 15);
+        press(&mut manager);
+        // Release over the second window's button.
+        move_to(&mut manager, 220, 15);
+        release(&mut manager);
+
+        assert!(!clicked(&mut manager));
+        assert!(!button_pressed(&manager, 0));
+        assert!(!button_pressed(&manager, 1));
+
+        // A later release over the first button, without a press, must not
+        // click it through a stale capture.
+        move_to(&mut manager, 20, 15);
+        release(&mut manager);
+        assert!(!clicked(&mut manager));
+    }
+
+    #[test]
+    fn release_off_surface_cancels_click() {
+        let mut manager = WindowManager::default();
+        manager.push(window_with_button(Rect::from_size(IVec2::splat(100))));
+
+        move_to(&mut manager, 20, 15);
+        press(&mut manager);
+        manager.input(&InputEvent::MouseLeave);
+        release(&mut manager);
+
+        assert!(!clicked(&mut manager));
+        assert!(!button_pressed(&manager, 0));
+        assert!(manager.capture_window.is_none());
+    }
 }
