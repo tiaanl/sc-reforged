@@ -136,17 +136,6 @@ pub fn new_main_menu_window(context: &WindowLayoutContext) -> Result<Window, Ass
             })
         })?;
 
-    // let button = Box::new(TextButtonWidget {
-    //     widget: Widget {
-    //         rect: Rect::new(IVec2::new(10, 10), IVec2::new(100, 30)),
-    //         ..Default::default()
-    //     },
-    //     // action: Some(WindowManagerAction::StartCampaign(String::from("training"))),
-    //     text: String::from("Training"),
-    //     ..Default::default()
-    // });
-    // window.widgets.add(button);
-
     let button_offset = window_base.get_button_offset(context);
     let shadow_offset = window_base.get_shadow_offset(context);
 
