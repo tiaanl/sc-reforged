@@ -67,7 +67,9 @@ impl Font {
     }
 }
 
+#[derive(Clone, Copy, Default)]
 pub enum FontColor {
+    #[default]
     Primary,
     Secondary,
     Custom(Vec4),

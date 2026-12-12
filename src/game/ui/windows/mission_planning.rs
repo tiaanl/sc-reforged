@@ -6,12 +6,14 @@ use crate::{
         config::{PlanningObjectives, load_config},
         globals,
         ui::{
-            render::window_renderer::Font,
+            render::window_renderer::{Font, FontColor},
+            u32_to_color,
             widgets::{
                 button_widget::create_button_widget,
                 image_display_widget::ImageDisplayWidget,
                 list_box::{ListBoxItem, ListBoxWidget},
                 scroll_bar_widget::ScrollBarWidgetBehavior,
+                text_display_widget::TextDisplayWidget,
                 time_display_widget::{TimeDisplayAlignment, TimeDisplayWidget},
                 widget::Widget,
                 widget_event::WidgetEvent,
@@ -105,6 +107,17 @@ pub fn new_mission_planning_window(
 
     let mut common = WindowCommon::new(rect);
     common.set_window_base(Arc::clone(&window_base), context)?;
+
+    if let Some(rect) = window_base.resolve_button_advice("r_obj_title", context) {
+        common.push_widget(Widget::new(
+            rect,
+            TextDisplayWidget::new(
+                "Title",
+                Font::TwelvePoint,
+                FontColor::Custom(u32_to_color(0xff4c99ff)),
+            ),
+        ));
+    }
 
     let objective_list = if let Some(objective_list_rect) =
         window_base.resolve_button_advice("r_obj_display", context)
