@@ -50,7 +50,7 @@ impl GameState {
         let main_menu_window = new_main_menu_window(&context)?;
         globals::window_manager().push(main_menu_window);
 
-        let mission_planning_window = new_mission_planning_window(&context, "angola")?;
+        let mission_planning_window = new_mission_planning_window(&context, "angola_tutorial")?;
         globals::window_manager().push(mission_planning_window);
 
         Ok(Self {

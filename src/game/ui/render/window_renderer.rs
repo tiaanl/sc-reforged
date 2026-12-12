@@ -63,6 +63,22 @@ impl Font {
     }
 }
 
+pub enum FontColor {
+    Primary,
+    Secondary,
+    Custom(Vec4),
+}
+
+impl From<Option<Vec4>> for FontColor {
+    fn from(value: Option<Vec4>) -> Self {
+        if let Some(color) = value {
+            Self::Custom(color)
+        } else {
+            Self::Primary
+        }
+    }
+}
+
 /// A list of render items that make up the window.
 #[derive(Clone, Default)]
 pub struct WindowRenderItems(Vec<WindowRenderItem>);
@@ -137,12 +153,22 @@ impl WindowRenderItems {
     }
 
     /// Queues a text string. Uses the font's default color unless overridden.
-    pub fn render_text(&mut self, pos: IVec2, text: &[u8], font: Font, color: Option<Vec4>) {
+    pub fn render_text(
+        &mut self,
+        pos: IVec2,
+        text: &[u8],
+        font: Font,
+        color: impl Into<FontColor>,
+    ) {
         self.0.push(WindowRenderItem::Text {
             pos,
             text: text.to_vec(),
             font,
-            color: color.unwrap_or(font.primary_color()),
+            color: match color.into() {
+                FontColor::Primary => font.primary_color(),
+                FontColor::Secondary => font.secondary_color(),
+                FontColor::Custom(color) => color,
+            },
         });
     }
 

@@ -6,12 +6,13 @@ use crate::{
         config::{PlanningObjectives, load_config},
         globals,
         ui::{
+            render::window_renderer::Font,
             widgets::{
                 button_widget::create_button_widget,
                 image_display_widget::ImageDisplayWidget,
                 list_box::{ListBoxItem, ListBoxWidget},
                 scroll_bar_widget::ScrollBarWidgetBehavior,
-                time_display_widget::TimeDisplayWidget,
+                time_display_widget::{TimeDisplayAlignment, TimeDisplayWidget},
                 widget::Widget,
                 widget_event::WidgetEvent,
             },
@@ -183,7 +184,14 @@ pub fn new_mission_planning_window(
     if let Some(advice) = window_base.button_advice("r_time_display")
         && let Some(rect) = advice.resolve_rect(&window_base, context)
     {
-        let time_display = Widget::new(rect, TimeDisplayWidget);
+        let time_display = Widget::new(
+            rect,
+            TimeDisplayWidget {
+                font: Font::FifteenPoint,
+                alignment: TimeDisplayAlignment::Center,
+                show_seconds: false,
+            },
+        );
         common.push_widget(time_display);
     }
 

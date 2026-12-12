@@ -8,7 +8,7 @@ use crate::{
         config::{JpgShow, ObjImage, Objective},
         ui::{
             Rect, WidgetResult,
-            render::window_renderer::{Font, WindowRenderItems, WindowRenderer},
+            render::window_renderer::{Font, FontColor, WindowRenderItems, WindowRenderer},
             u32_to_color,
             widgets::{
                 widget::{Widget, WidgetCommon},
@@ -73,13 +73,15 @@ impl ListBoxItem {
         }
     }
 
-    fn desired_size(&self, window_renderer: &WindowRenderer) -> IVec2 {
-        let font = if let ListBoxItemKind::Text { font, .. } = self.kind {
-            font
-        } else {
-            Font::TwelvePoint
-        };
+    #[inline]
+    fn font(&self) -> Font {
+        match self.kind {
+            ListBoxItemKind::Text { font, .. } => font,
+            ListBoxItemKind::Objective { .. } => Font::TwelvePoint,
+        }
+    }
 
+    fn desired_size(&self, window_renderer: &WindowRenderer) -> IVec2 {
         let lines = match self.kind {
             ListBoxItemKind::Text { ref lines, .. }
             | ListBoxItemKind::Objective { ref lines, .. } => lines,
@@ -87,14 +89,14 @@ impl ListBoxItem {
 
         let width = lines
             .iter()
-            .map(|line| window_renderer.measure_text_width(line.as_bytes(), font))
+            .map(|line| window_renderer.measure_text_width(line.as_bytes(), self.font()))
             .max()
             .unwrap_or_default();
 
         IVec2::new(width, self.height)
     }
 
-    fn render(&self, rect: Rect, window_render_items: &mut WindowRenderItems) {
+    fn render(&self, rect: Rect, selected: bool, window_render_items: &mut WindowRenderItems) {
         match self.kind {
             ListBoxItemKind::Text {
                 font,
@@ -108,6 +110,10 @@ impl ListBoxItem {
                 }
             }
             ListBoxItemKind::Objective { ref lines, .. } => {
+                if selected {
+                    window_render_items.render_solid_rect(rect, u32_to_color(0x80000000));
+                }
+
                 for (line_index, line) in lines.iter().enumerate() {
                     let position =
                         rect.position + IVec2::Y * (line_index as i32 * TEXT_LINE_HEIGHT);
@@ -115,9 +121,18 @@ impl ListBoxItem {
                         position,
                         line.as_bytes(),
                         Font::TwelvePoint,
-                        None,
+                        if selected {
+                            FontColor::Secondary
+                        } else {
+                            FontColor::Primary
+                        },
                     );
                 }
+
+                let mut line_rect = rect;
+                line_rect.position.y += rect.size.y - 1;
+                line_rect.size.y = 1;
+                window_render_items.render_solid_rect(line_rect, u32_to_color(0xff3a70a5));
             }
         }
     }
@@ -345,7 +360,12 @@ impl WidgetBehavior for ListBoxWidget {
         let viewport_size = rect.size;
 
         for (index, item) in self.items.iter().enumerate() {
-            let item_size = item.desired_size(context.window_renderer);
+            let mut item_size = item.desired_size(context.window_renderer);
+            if self.horizontal {
+                item_size.y = widget.rect.size.y;
+            } else {
+                item_size.x = widget.rect.size.x;
+            }
 
             let (stop_now, item_is_visible) = if !self.snap_scroll_to_item_extent {
                 (
@@ -368,18 +388,13 @@ impl WidgetBehavior for ListBoxWidget {
 
             if item_is_visible {
                 let draw_position = rect.position + item_offset - scroll_offset;
-                if self.selected_index() == Some(index) {
-                    let width = if self.horizontal {
-                        item_size.x
-                    } else {
-                        rect.size.x
-                    };
-                    window_render_items.render_solid_rect(
-                        Rect::new(draw_position, IVec2::new(width, item_size.y)),
-                        u32_to_color(0xff24435b),
-                    );
-                }
-                item.render(Rect::new(draw_position, item_size), window_render_items);
+
+                let selected = self.selected_index() == Some(index);
+                item.render(
+                    Rect::new(draw_position, item_size),
+                    selected,
+                    window_render_items,
+                );
             }
 
             if self.horizontal {
