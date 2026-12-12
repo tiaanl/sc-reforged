@@ -1,5 +1,7 @@
 use glam::{IVec2, Vec4};
 
+use winit::event::MouseButton;
+
 use crate::game::ui::{
     WidgetResult,
     render::window_renderer::{Font, WindowRenderItems, WindowRenderer},
@@ -36,13 +38,15 @@ impl TextButtonBehavior {
 }
 
 impl WidgetBehavior for TextButtonBehavior {
-    fn on_primary_mouse_down(
+    fn on_mouse_down(
         &mut self,
         _widget: &mut WidgetCommon,
+        button: MouseButton,
         _position: IVec2,
         _context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        if self.is_disabled {
+        // Text buttons are only pressed with the primary button.
+        if self.is_disabled || button != MouseButton::Left {
             return WidgetResult::Ignored;
         }
 
@@ -54,13 +58,14 @@ impl WidgetBehavior for TextButtonBehavior {
         WidgetResult::Capture
     }
 
-    fn on_primary_mouse_up(
+    fn on_mouse_up(
         &mut self,
         _widget: &mut WidgetCommon,
+        _button: MouseButton,
         _position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        tracing::info!("TextButton::on_primary_mouse_up");
+        tracing::info!("TextButton::on_mouse_up");
 
         let was_pressed = self.is_pressed;
         self.is_pressed = false;

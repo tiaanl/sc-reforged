@@ -2,6 +2,8 @@ use std::any::Any;
 
 use glam::IVec2;
 
+use winit::event::MouseButton;
+
 use crate::game::ui::{
     Rect, WidgetResult,
     render::window_renderer::WindowRenderItems,
@@ -10,49 +12,37 @@ use crate::game::ui::{
 };
 
 pub trait WidgetBehavior: Any {
-    fn on_primary_mouse_down(
+    /// Handles a press of `button` at the window-local `position`. Return
+    /// [`WidgetResult::Capture`] to receive the matching [`Self::on_mouse_up`]
+    /// (or [`Self::on_mouse_leave`] if the release happens away from the
+    /// widget). Every mouse button is delivered, so widgets should ignore the
+    /// buttons they don't use. While one button is captured, other buttons
+    /// are ignored.
+    fn on_mouse_down(
         &mut self,
         widget: &mut WidgetCommon,
+        button: MouseButton,
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         let _ = widget;
+        let _ = button;
         let _ = position;
         let _ = context;
         WidgetResult::Ignored
     }
 
-    fn on_secondary_mouse_down(
+    /// Handles the release of the captured `button` over the widget, at the
+    /// window-local `position`.
+    fn on_mouse_up(
         &mut self,
         widget: &mut WidgetCommon,
+        button: MouseButton,
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         let _ = widget;
-        let _ = position;
-        let _ = context;
-        WidgetResult::Ignored
-    }
-
-    fn on_primary_mouse_up(
-        &mut self,
-        widget: &mut WidgetCommon,
-        position: IVec2,
-        context: &mut WidgetContext<'_>,
-    ) -> WidgetResult {
-        let _ = widget;
-        let _ = position;
-        let _ = context;
-        WidgetResult::Ignored
-    }
-
-    fn on_secondary_mouse_up(
-        &mut self,
-        widget: &mut WidgetCommon,
-        position: IVec2,
-        context: &mut WidgetContext<'_>,
-    ) -> WidgetResult {
-        let _ = widget;
+        let _ = button;
         let _ = position;
         let _ = context;
         WidgetResult::Ignored
@@ -171,40 +161,27 @@ impl Widget {
         behavior.downcast_mut::<B>()
     }
 
-    pub fn on_primary_mouse_down(
+    /// Delivers a press of `button` at the window-local `position`.
+    pub fn on_mouse_down(
         &mut self,
+        button: MouseButton,
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         self.behavior
-            .on_primary_mouse_down(&mut self.common, position, context)
+            .on_mouse_down(&mut self.common, button, position, context)
     }
 
-    pub fn on_secondary_mouse_down(
+    /// Delivers the release of the captured `button` at the window-local
+    /// `position`.
+    pub fn on_mouse_up(
         &mut self,
+        button: MouseButton,
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         self.behavior
-            .on_secondary_mouse_down(&mut self.common, position, context)
-    }
-
-    pub fn on_primary_mouse_up(
-        &mut self,
-        position: IVec2,
-        context: &mut WidgetContext<'_>,
-    ) -> WidgetResult {
-        self.behavior
-            .on_primary_mouse_up(&mut self.common, position, context)
-    }
-
-    pub fn on_secondary_mouse_up(
-        &mut self,
-        position: IVec2,
-        context: &mut WidgetContext<'_>,
-    ) -> WidgetResult {
-        self.behavior
-            .on_secondary_mouse_up(&mut self.common, position, context)
+            .on_mouse_up(&mut self.common, button, position, context)
     }
 
     pub fn on_mouse_wheel(

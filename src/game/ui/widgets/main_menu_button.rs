@@ -1,5 +1,7 @@
 use glam::{IVec2, Vec2, Vec4};
 
+use winit::event::MouseButton;
+
 use crate::{
     engine::storage::Handle,
     game::{
@@ -100,25 +102,26 @@ impl HoverAnimation {
 }
 
 impl WidgetBehavior for MainMenuButtonBehavior {
-    fn on_primary_mouse_down(
+    fn on_mouse_down(
         &mut self,
         widget: &mut WidgetCommon,
+        button: MouseButton,
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        tracing::info!("Mouse down on {}!", &self.text_button.text);
         self.text_button
-            .on_primary_mouse_down(widget, position, context)
+            .on_mouse_down(widget, button, position, context)
     }
 
-    fn on_primary_mouse_up(
+    fn on_mouse_up(
         &mut self,
         widget: &mut WidgetCommon,
+        button: MouseButton,
         position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
         self.text_button
-            .on_primary_mouse_up(widget, position, context)
+            .on_mouse_up(widget, button, position, context)
     }
 
     fn on_mouse_leave(&mut self, widget: &mut WidgetCommon) {

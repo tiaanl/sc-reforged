@@ -2,6 +2,8 @@ use std::{path::PathBuf, sync::Arc};
 
 use glam::{IVec2, Vec2};
 
+use winit::event::MouseButton;
+
 use crate::{
     engine::{
         assets::AssetError,
@@ -111,7 +113,8 @@ pub struct WindowCommon {
     /// Widget handles in bottom-to-top z-order.
     pub z_order: Vec<Handle<Widget>>,
 
-    /// The widget that captured the mouse on mouse-down, if any.
+    /// The widget that captured the mouse on mouse-down, if any. The window
+    /// manager tracks which button it was.
     pub capture_widget: Option<Handle<Widget>>,
 
     /// Events waiting to be delivered to this window's widgets or behavior.
@@ -235,20 +238,23 @@ impl Window {
         }
     }
 
-    /// Sends a primary click to the topmost widget at the window-local position.
-    pub fn on_primary_mouse_down(
+    /// Sends a press of `button` to the topmost input widget at the
+    /// window-local `position`. If the widget captures the mouse, it receives
+    /// the matching [`Self::on_mouse_up`].
+    pub fn on_mouse_down(
         &mut self,
+        button: MouseButton,
         position: IVec2,
         context: &mut WindowManagerContext,
     ) -> WidgetResult {
-        // TODO: Handle double-click.
+        // TODO: Handle double-click for the primary button.
 
         let Some(top_level_handle) = self.top_level_input_widget(position) else {
             return WidgetResult::Ignored;
         };
 
         let result = self.call_widget(top_level_handle, context, |widget, context| {
-            widget.on_primary_mouse_down(position, context)
+            widget.on_mouse_down(button, position, context)
         });
 
         if matches!(result, WidgetResult::Capture) {
@@ -258,14 +264,15 @@ impl Window {
         result
     }
 
-    /// Releases the widget that captured the primary mouse-down.
+    /// Releases the widget that captured the press of `button`.
     ///
     /// `position` is window-local, or `None` if the pointer is no longer over
     /// the surface. The captured widget only receives the mouse-up (and so
     /// activates) when the release is inside both the window and the widget;
     /// otherwise it is told the pointer left so it can drop its pressed state.
-    pub fn on_primary_mouse_up(
+    pub fn on_mouse_up(
         &mut self,
+        button: MouseButton,
         position: Option<IVec2>,
         context: &mut WindowManagerContext,
     ) -> WidgetResult {
@@ -285,7 +292,7 @@ impl Window {
 
         match release_on_widget {
             Some(position) => self.call_widget(handle, context, |widget, context| {
-                widget.on_primary_mouse_up(position, context)
+                widget.on_mouse_up(button, position, context)
             }),
             None => {
                 if let Some(widget) = self.common.widgets.get_mut(handle) {
@@ -294,22 +301,6 @@ impl Window {
                 WidgetResult::Ignored
             }
         }
-    }
-
-    pub fn on_secondary_mouse_down(
-        &mut self,
-        _position: IVec2,
-        _context: &mut WindowManagerContext,
-    ) -> WidgetResult {
-        WidgetResult::Ignored
-    }
-
-    pub fn on_secondary_mouse_up(
-        &mut self,
-        _position: IVec2,
-        _context: &mut WindowManagerContext,
-    ) -> WidgetResult {
-        WidgetResult::Ignored
     }
 
     /// Sends wheel input to the topmost widget at the window-local position.

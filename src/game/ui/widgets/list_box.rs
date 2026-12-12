@@ -1,5 +1,7 @@
 use glam::{IVec2, Vec4};
 
+use winit::event::MouseButton;
+
 use crate::{
     engine::storage::Handle,
     game::{
@@ -234,13 +236,18 @@ impl ListBoxWidget {
 }
 
 impl WidgetBehavior for ListBoxWidget {
-    fn on_primary_mouse_down(
+    fn on_mouse_down(
         &mut self,
         widget: &mut WidgetCommon,
+        button: MouseButton,
         mouse_position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        if self.input_disabled || self.horizontal || !widget.rect.contains(mouse_position) {
+        if button != MouseButton::Left
+            || self.input_disabled
+            || self.horizontal
+            || !widget.rect.contains(mouse_position)
+        {
             return WidgetResult::Ignored;
         }
 
