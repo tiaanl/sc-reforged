@@ -70,12 +70,13 @@ impl RenderWindow {
             .get_default_config(adapter, size.width.max(1), size.height.max(1))
             .expect("surface get default configuration");
 
-        // Prefer an sRGB format so the hardware does the color space conversion.
+        // Prefer a non-sRGB format: the original engine blended and lit colors
+        // directly in gamma space, with no color space conversion.
         let capabilities = surface.get_capabilities(adapter);
         surface_config.format = capabilities
             .formats
             .iter()
-            .find(|format| format.is_srgb())
+            .find(|format| !format.is_srgb())
             .copied()
             .unwrap_or(capabilities.formats[0]);
 

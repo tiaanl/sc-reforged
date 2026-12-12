@@ -12,7 +12,7 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    const TEXTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+    const TEXTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
         let context = RenderContext::new(device, queue);
