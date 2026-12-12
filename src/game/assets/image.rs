@@ -128,34 +128,8 @@ impl AssetFactory for Image {
                 Image::from_rgba(bmp, BlendMode::Opaque)
             }
         } else if ext == "raw" {
-            let pixel_count = data.len();
-
-            let size = calculate_raw_size(data.as_slice())
+            let image = decode_raw_alpha(&data)
                 .map_err(|err| AssetError::decode_with_error(path.to_path_buf(), err))?;
-
-            // Make `data` mutable.
-            let mut data = data;
-
-            // Reserve an additional size * 3 pixels for the RGB values.
-            data.reserve_exact((size.x * size.y * 3) as usize);
-
-            // Force the length to avoid filling in the new values.
-            unsafe {
-                data.set_len(pixel_count * 4);
-            }
-
-            for i in (0..pixel_count).rev() {
-                let alpha = data[i];
-                let index = i * 4;
-
-                data[index] = 255;
-                data[index + 1] = 255;
-                data[index + 2] = 255;
-                data[index + 3] = alpha;
-            }
-
-            // SAFETY: We unwrap here because we ensured the buffer is big enough.
-            let image = image::RgbaImage::from_vec(size.x, size.y, data).unwrap();
 
             Image::from_rgba(image, BlendMode::Alpha)
         } else if ext == "jpg" || ext == "jpeg" {
@@ -226,6 +200,27 @@ fn calculate_raw_size(data: &[u8]) -> Result<UVec2, ImageLoadError> {
     Ok(UVec2::splat(side))
 }
 
+/// Decode a `.raw` image: a square, power-of-two grid of 8-bit alpha values.
+///
+/// Each byte becomes a white pixel with that alpha. The result is stored at
+/// 4 bits per channel (ARGB4444), as the original engine did, so only the top
+/// 4 bits of each alpha byte survive. Values below 16 become fully
+/// transparent.
+fn decode_raw_alpha(data: &[u8]) -> Result<RgbaImage, ImageLoadError> {
+    let size = calculate_raw_size(data)?;
+
+    let pixels = data
+        .iter()
+        .flat_map(|&alpha| [255, 255, 255, alpha])
+        .collect();
+
+    let mut image = RgbaImage::from_vec(size.x, size.y, pixels)
+        .expect("pixel buffer matches the validated dimensions");
+    quantize_rgba4444(&mut image);
+
+    Ok(image)
+}
+
 /// Quantize RGBA pixels to 4 bits per channel and expand them back to 8 bits.
 fn quantize_rgba4444(image: &mut image::RgbaImage) {
     for pixel in image.pixels_mut() {
@@ -245,5 +240,39 @@ fn quantize_rgb565(image: &mut image::RgbaImage) {
         pixel.0[0] = (red << 3) | (red >> 2);
         pixel.0[1] = (green << 2) | (green >> 4);
         pixel.0[2] = (blue << 3) | (blue >> 2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn raw_alpha_keeps_only_top_four_bits() {
+        // 4x4 image; the first few bytes cover the interesting cases.
+        let mut data = vec![0u8; 16];
+        data[..6].copy_from_slice(&[0x00, 0x0f, 0x10, 0x7f, 0xf8, 0xff]);
+
+        let image = decode_raw_alpha(&data).unwrap();
+        let alphas: Vec<u8> = image.pixels().take(6).map(|p| p.0[3]).collect();
+
+        // Each 4-bit value is expanded back to 8 bits by repeating the nibble.
+        assert_eq!(alphas, [0x00, 0x00, 0x11, 0x77, 0xff, 0xff]);
+    }
+
+    #[test]
+    fn raw_pixels_are_white() {
+        let image = decode_raw_alpha(&[0x80; 16]).unwrap();
+
+        assert_eq!(image.dimensions(), (4, 4));
+        assert!(image.pixels().all(|p| p.0[..3] == [255, 255, 255]));
+    }
+
+    #[test]
+    fn raw_rejects_non_square_power_of_two_sizes() {
+        assert!(decode_raw_alpha(&[]).is_err());
+        assert!(decode_raw_alpha(&[0; 15]).is_err());
+        // 3x3 is square but not a power of two.
+        assert!(decode_raw_alpha(&[0; 9]).is_err());
     }
 }
