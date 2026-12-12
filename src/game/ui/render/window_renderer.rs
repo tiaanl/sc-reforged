@@ -356,7 +356,7 @@ impl WindowRenderer {
                     let uv_max = sprite_frame.bottom_right.as_vec2() / texture_size;
                     let size = sprite_frame.bottom_right - sprite_frame.top_left;
 
-                    let color = Vec4::ONE.with_w(sprite_data.alpha.unwrap_or(*alpha));
+                    let color = Vec4::ONE.with_w(*alpha);
 
                     let mesh = with_clip_rect(
                         UiMesh::textured_rect(
@@ -390,7 +390,6 @@ impl WindowRenderer {
                     };
 
                     let texture_size = texture_data.size.as_vec2();
-                    let alpha = font_sprite.alpha.unwrap_or(1.0);
                     let letter_spacing = font.letter_spacing();
                     let mut x = pos.x;
 
@@ -407,15 +406,13 @@ impl WindowRenderer {
                             let uv_min = glyph_frame.top_left.as_vec2() / texture_size;
                             let uv_max = glyph_frame.bottom_right.as_vec2() / texture_size;
 
-                            let color = Vec4::new(color.x, color.y, color.z, color.w * alpha);
-
                             let mesh = with_clip_rect(
                                 UiMesh::textured_rect(
                                     Rect::new(IVec2::new(x, pos.y), glyph_size),
                                     font_sprite.texture,
                                     uv_min,
                                     uv_max,
-                                    color,
+                                    *color,
                                 ),
                                 clip_stack.last().cloned(),
                             );

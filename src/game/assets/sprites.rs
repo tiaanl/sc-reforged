@@ -46,7 +46,6 @@ pub struct Sprite3d {
     pub name: String,
     pub texture: Handle<Texture>,
     pub size: glam::UVec2,
-    pub alpha: Option<f32>,
     pub color_key_range: Option<ColorKeyRange>,
     pub frames: Vec<SpriteFrame>,
 }
@@ -108,7 +107,6 @@ impl Sprites {
             self.insert_sprite(
                 &s.name,
                 &s.texture_name,
-                s.alpha,
                 s.color_key_enabled.unwrap_or(false),
                 s.color_key.as_ref(),
                 &s.frames,
@@ -119,7 +117,6 @@ impl Sprites {
             self.insert_sprite(
                 &s.name,
                 &s.texture_name,
-                s.alpha,
                 s.color_key_enabled.unwrap_or(false),
                 s.color_key.as_ref(),
                 &s.frames,
@@ -131,7 +128,6 @@ impl Sprites {
         &mut self,
         name: &str,
         texture_name: &str,
-        alpha: Option<f32>,
         color_key_enabled: bool,
         color_key: Option<&crate::game::config::ColorKey>,
         frames: &[crate::game::config::SpriteFrame],
@@ -176,7 +172,6 @@ impl Sprites {
             name: name.to_owned(),
             texture: texture_handle,
             size,
-            alpha,
             color_key_range,
             frames: frames
                 .iter()

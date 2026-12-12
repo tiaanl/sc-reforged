@@ -41,6 +41,7 @@ pub struct Sprite3d {
     pub texture_name: String,
     pub width: i32,
     pub height: i32,
+    /// Parsed by the original engine, but never applied when rendering.
     pub alpha: Option<f32>,
     pub color_key_enabled: Option<bool>,
     pub color_key: Option<ColorKey>,
@@ -131,6 +132,7 @@ pub struct AnimSprite3d {
     pub texture_name: String,
     pub width: i32,
     pub height: i32,
+    /// Parsed by the original engine, but never applied when rendering.
     pub alpha: Option<f32>,
     pub color_key_enabled: Option<bool>,
     pub color_key: Option<ColorKey>,
@@ -361,5 +363,32 @@ impl From<ConfigLines> for ImageDefs {
         }
 
         image_defs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::config::parser::parse_line;
+
+    #[test]
+    fn anim_sprite_3d_fifth_value_is_alpha() {
+        let line = parse_line("ANIMSPRITE3D font_15_point font_tw15.raw 256 256 0.8 1").unwrap();
+        let sprite = AnimSprite3d::from(line);
+
+        assert_eq!(sprite.name, "font_15_point");
+        assert_eq!(sprite.texture_name, "font_tw15.raw");
+        assert_eq!((sprite.width, sprite.height), (256, 256));
+        assert_eq!(sprite.alpha, Some(0.8));
+        assert_eq!(sprite.color_key_enabled, Some(true));
+    }
+
+    #[test]
+    fn sprite_3d_alpha_is_optional() {
+        let line = parse_line("SPRITE3D cursor cursor.bmp 64 64").unwrap();
+        let sprite = Sprite3d::from(line);
+
+        assert_eq!(sprite.alpha, None);
+        assert_eq!(sprite.color_key_enabled, None);
     }
 }
