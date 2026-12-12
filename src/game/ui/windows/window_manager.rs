@@ -75,10 +75,6 @@ pub struct WindowManager {
     /// The current position of the mouse in surface coordinates. None if the
     /// mouse has left the surface.
     mouse_position: Option<IVec2>,
-
-    /// Track the down state of the used mouse buttons.
-    primary_button_down: bool,
-    secondary_button_down: bool,
 }
 
 impl WindowManager {
@@ -191,23 +187,11 @@ impl WindowManager {
                 .is_some()
     }
 
-    /// Records whether the left or right `button` is held down. Other buttons
-    /// aren't tracked.
-    fn set_button_down(&mut self, button: MouseButton, down: bool) {
-        match button {
-            MouseButton::Left => self.primary_button_down = down,
-            MouseButton::Right => self.secondary_button_down = down,
-            _ => {}
-        }
-    }
-
     /// Sends a mouse-down to the topmost window under the cursor. While a
     /// modal window is open, only the modal window can receive it and all
     /// mouse-downs are consumed. Every button is passed on; while one button
     /// is captured, presses of any other button are ignored.
     fn dispatch_mouse_down(&mut self, button: MouseButton) -> bool {
-        self.set_button_down(button, true);
-
         if let Some(capture) = self.capture {
             if capture.button != button {
                 // Only one button can be captured at a time; other buttons
@@ -280,8 +264,6 @@ impl WindowManager {
     /// wherever the pointer is. Releases that don't match the capture are
     /// ignored.
     fn dispatch_mouse_up(&mut self, button: MouseButton) -> bool {
-        self.set_button_down(button, false);
-
         if let Some(capture) = self.capture {
             if capture.button == button {
                 self.release_capture(self.mouse_position);
