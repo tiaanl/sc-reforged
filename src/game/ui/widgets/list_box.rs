@@ -183,7 +183,12 @@ impl ListBoxWidget {
         self.selected_index
     }
 
-    /// Selects the given row, or clears selection if the index is absent or out of bounds.
+    /// Selects the given row, or clears selection if the index is absent or
+    /// out of bounds, and notifies the owning window with
+    /// [`WidgetEvent::ListBoxSelectionChanged`].
+    ///
+    /// Without a [`WidgetContext`] (e.g. while building a window), send the
+    /// widget [`WidgetEvent::SetListBoxSelection`] instead.
     pub fn set_selected_index(&mut self, index: Option<usize>, context: &mut WidgetContext<'_>) {
         self.selected_index = index.filter(|&index| index < self.items.len());
         context.notify_window(WidgetEvent::ListBoxSelectionChanged(self.selected_index));
@@ -293,14 +298,18 @@ impl WidgetBehavior for ListBoxWidget {
         &mut self,
         widget: &mut WidgetCommon,
         event: &WidgetEvent,
-        _context: &mut WidgetContext<'_>,
+        context: &mut WidgetContext<'_>,
     ) {
-        // TODO: Horizontal list boxes don't scroll yet.
-        if let WidgetEvent::ScrollFraction(fraction) = *event
-            && !self.horizontal
-        {
-            // Don't sync the scroll bar here; it is the one that sent this.
-            self.scroll_to_fraction(widget.rect.size.y, fraction);
+        match *event {
+            // TODO: Horizontal list boxes don't scroll yet.
+            WidgetEvent::ScrollFraction(fraction) if !self.horizontal => {
+                // Don't sync the scroll bar here; it is the one that sent this.
+                self.scroll_to_fraction(widget.rect.size.y, fraction);
+            }
+            WidgetEvent::SetListBoxSelection(index) => {
+                self.set_selected_index(index, context);
+            }
+            _ => {}
         }
     }
 
@@ -384,5 +393,99 @@ impl WidgetBehavior for ListBoxWidget {
         if !self.snap_scroll_to_item_extent {
             window_render_items.pop_clip_rect();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::ui::{
+        render::window_renderer::Font,
+        windows::{
+            window::{Window, WindowBehavior, WindowCommon},
+            window_manager_context::WindowManagerContext,
+        },
+    };
+
+    /// Widget events received by a window, shared with the test.
+    type Received = std::rc::Rc<std::cell::RefCell<Vec<(Handle<Widget>, WidgetEvent)>>>;
+
+    /// Records every widget event the window receives.
+    #[derive(Default)]
+    struct RecordingBehavior {
+        received: Received,
+    }
+
+    impl WindowBehavior for RecordingBehavior {
+        fn on_widget_event(
+            &mut self,
+            _window: &mut WindowCommon,
+            source: Handle<Widget>,
+            event: &WidgetEvent,
+            _context: &mut WindowManagerContext,
+        ) {
+            self.received.borrow_mut().push((source, event.clone()));
+        }
+    }
+
+    /// Builds a window holding a list box with `item_count` rows.
+    fn window_with_list(item_count: usize) -> (Window, Handle<Widget>, Received) {
+        let mut list = ListBoxWidget::vertical();
+        list.set_items(
+            (0..item_count)
+                .map(|i| ListBoxItem::text(format!("item {i}"), Font::Default, None))
+                .collect(),
+        );
+
+        let mut common = WindowCommon::new(Rect::default());
+        let handle = common.push_widget(Widget::new(Rect::default(), list));
+
+        let behavior = RecordingBehavior::default();
+        let received = behavior.received.clone();
+        (Window::new(common, behavior), handle, received)
+    }
+
+    fn selected_index(window: &Window, handle: Handle<Widget>) -> Option<usize> {
+        window
+            .common
+            .widgets
+            .get(handle)
+            .and_then(|widget| widget.behavior::<ListBoxWidget>())
+            .and_then(ListBoxWidget::selected_index)
+    }
+
+    #[test]
+    fn set_selection_event_selects_row_and_notifies_window() {
+        let (mut window, handle, received) = window_with_list(3);
+
+        window
+            .common
+            .send_event(handle, WidgetEvent::SetListBoxSelection(Some(1)));
+        // Nothing happens until the queue is dispatched.
+        assert_eq!(selected_index(&window, handle), None);
+
+        window.dispatch_events(&mut WindowManagerContext::default());
+
+        assert_eq!(selected_index(&window, handle), Some(1));
+        assert_eq!(
+            *received.borrow(),
+            vec![(handle, WidgetEvent::ListBoxSelectionChanged(Some(1)))]
+        );
+    }
+
+    #[test]
+    fn set_selection_event_out_of_bounds_clears_selection() {
+        let (mut window, handle, received) = window_with_list(2);
+
+        window
+            .common
+            .send_event(handle, WidgetEvent::SetListBoxSelection(Some(5)));
+        window.dispatch_events(&mut WindowManagerContext::default());
+
+        assert_eq!(selected_index(&window, handle), None);
+        assert_eq!(
+            *received.borrow(),
+            vec![(handle, WidgetEvent::ListBoxSelectionChanged(None))]
+        );
     }
 }

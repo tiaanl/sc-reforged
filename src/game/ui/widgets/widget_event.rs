@@ -27,7 +27,15 @@ pub enum WidgetEvent {
     /// back, so two linked widgets (e.g. a list box and its scroll bar) don't
     /// keep notifying each other.
     ScrollFraction(f32),
-    /// The selected item in a list box have changed.
+    /// Asks a list box to select the given row, or clear its selection with
+    /// `None`. The list box then notifies its window with
+    /// [`WidgetEvent::ListBoxSelectionChanged`], exactly as if the user had
+    /// clicked the row.
+    ///
+    /// Useful when no [`WidgetContext`] is available, e.g. to set the initial
+    /// selection while a window is being built.
+    SetListBoxSelection(Option<usize>),
+    /// The selected item in a list box has changed.
     ListBoxSelectionChanged(Option<usize>),
     /// The image on an ImageDisplayWidget should change.
     ChangeImage(Option<Handle<Image>>),

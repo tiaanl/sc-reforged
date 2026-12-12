@@ -116,9 +116,11 @@ pub fn new_mission_planning_window(
                 .map(ListBoxItem::objective)
                 .collect(),
         );
-        // TODO: Set the first index active on load.
-        // behavior.set_selected_index(Some(0));
-        Some(common.push_widget(Widget::new(objective_list_rect, behavior)))
+        let handle = common.push_widget(Widget::new(objective_list_rect, behavior));
+        // Select the first objective once the window starts processing
+        // events, so its image is shown through the normal selection path.
+        common.send_event(handle, WidgetEvent::SetListBoxSelection(Some(0)));
+        Some(handle)
     } else {
         tracing::warn!("Button advice r_obj_display not found");
         None
