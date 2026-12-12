@@ -23,6 +23,9 @@ use super::widget::WidgetBehavior;
 
 const TEXT_LINE_HEIGHT: i32 = 15;
 
+/// Offset of an objective row's first text line from the row's top-left corner.
+const OBJECTIVE_TEXT_OFFSET: IVec2 = IVec2::new(4, 2);
+
 pub enum ListBoxItemKind {
     Text {
         font: Font,
@@ -115,8 +118,9 @@ impl ListBoxItem {
                 }
 
                 for (line_index, line) in lines.iter().enumerate() {
-                    let position =
-                        rect.position + IVec2::Y * (line_index as i32 * TEXT_LINE_HEIGHT);
+                    let position = rect.position
+                        + OBJECTIVE_TEXT_OFFSET
+                        + IVec2::Y * (line_index as i32 * TEXT_LINE_HEIGHT);
                     window_render_items.render_text(
                         position,
                         line.as_bytes(),

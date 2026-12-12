@@ -15,6 +15,10 @@ use crate::{
 
 use super::ui_mesh_renderer::{UiMesh, UiMeshRenderer};
 
+/// Glyphs are drawn this many pixels below the requested text position, as in
+/// the original engine's `Draw_Text`.
+const GLYPH_TOP_OFFSET: i32 = 3;
+
 /// One of the five bitmap fonts available in the original engine.
 #[derive(Clone, Copy, Debug, Default)]
 pub enum Font {
@@ -252,9 +256,14 @@ impl WindowRenderer {
     }
 
     /// Measures the pixel height of a text string in the given font, matching
-    /// the original engine's `Calculate_Text_Height` logic. Returns the
-    /// tallest glyph height found in the string.
+    /// the original engine's `Calculate_Text_Height` logic: only the first
+    /// non-space character is measured, and an empty or all-space string
+    /// measures 1.
     pub fn measure_text_height(&self, text: &[u8], font: Font) -> i32 {
+        let Some(byte) = first_measured_char(text) else {
+            return 1;
+        };
+
         let Some(handle) = globals::sprites().get_handle_by_name(font.sprite_name()) else {
             return 0;
         };
@@ -262,16 +271,9 @@ impl WindowRenderer {
             return 0;
         };
 
-        let mut height = 0;
-
-        for &byte in text {
-            if let Some(glyph) = font_sprite.frame(byte as usize) {
-                let glyph_height = glyph.bottom_right.y - glyph.top_left.y;
-                height = height.max(glyph_height);
-            }
-        }
-
-        height
+        font_sprite
+            .frame(byte as usize)
+            .map_or(0, |glyph| glyph.bottom_right.y - glyph.top_left.y)
     }
 
     /// Resolves window render items into UI meshes and submits them for drawing.
@@ -408,7 +410,7 @@ impl WindowRenderer {
 
                             let mesh = with_clip_rect(
                                 UiMesh::textured_rect(
-                                    Rect::new(IVec2::new(x, pos.y), glyph_size),
+                                    Rect::new(IVec2::new(x, pos.y + GLYPH_TOP_OFFSET), glyph_size),
                                     font_sprite.texture,
                                     uv_min,
                                     uv_max,
@@ -577,4 +579,27 @@ fn push_solid_rect(
 fn with_clip_rect(mut mesh: UiMesh, clip_rect: Option<Rect>) -> UiMesh {
     mesh.clip_rect = clip_rect;
     mesh
+}
+
+/// Returns the character whose glyph determines the height of `text`: the
+/// first one that is not a space.
+fn first_measured_char(text: &[u8]) -> Option<u8> {
+    text.iter().copied().find(|&byte| byte != b' ')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_height_uses_first_non_space_character() {
+        assert_eq!(first_measured_char(b"12:30"), Some(b'1'));
+        assert_eq!(first_measured_char(b"  gap"), Some(b'g'));
+    }
+
+    #[test]
+    fn text_height_has_no_character_for_blank_text() {
+        assert_eq!(first_measured_char(b""), None);
+        assert_eq!(first_measured_char(b"   "), None);
+    }
 }
