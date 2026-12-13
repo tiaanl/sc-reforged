@@ -191,6 +191,7 @@ pub fn new_mission_planning_window(
         let time_display = Widget::new(
             rect,
             TimeDisplayWidget {
+                campaign: campaign.clone(),
                 font: Font::FifteenPoint,
                 alignment: TimeDisplayAlignment::Center,
                 show_seconds: false,
