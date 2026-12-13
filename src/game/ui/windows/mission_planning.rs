@@ -19,6 +19,7 @@ use crate::{
                 widget_event::WidgetEvent,
             },
             windows::{
+                actions::WindowManagerAction,
                 window::{Window, WindowBehavior, WindowCommon},
                 window_manager::WindowLayoutContext,
             },
@@ -150,14 +151,14 @@ pub fn new_mission_planning_window(
     common.push_widget(create_button_widget(
         &window_base,
         "b_goto_hr",
-        None,
+        Some(WindowManagerAction::ShowMissionHr),
         context,
     ));
 
     common.push_widget(create_button_widget(
         &window_base,
         "b_goto_equip",
-        None,
+        Some(WindowManagerAction::ShowMissionEquip),
         context,
     ));
 

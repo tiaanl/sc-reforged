@@ -16,10 +16,14 @@ use crate::{
         ui::{
             render::window_renderer::{UiMode, WindowRenderer},
             windows::{
-                actions::WindowManagerAction, bottombar::new_bottombar_window,
+                actions::WindowManagerAction,
+                bottombar::new_bottombar_window,
                 difficulty_selection::show_difficulty_selection_window,
-                main_menu::new_main_menu_window, mission_planning::new_mission_planning_window,
-                window_manager::WindowLayoutContext,
+                main_menu::new_main_menu_window,
+                mission_equip::new_mission_equip_window,
+                mission_hr::new_mission_hr_window,
+                mission_planning::new_mission_planning_window,
+                window_manager::{WindowLayoutContext, WindowManager},
             },
         },
         world_layer::WorldLayer,
@@ -90,6 +94,45 @@ impl GameState {
                         Ok(_) => {}
                         Err(err) => {
                             tracing::error!("Could not show difficulty selection window. {err}");
+                        }
+                    }
+                }
+                WindowManagerAction::ShowMissionPlanning => {
+                    let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+
+                    match new_mission_planning_window(&context, "angola_tutorial") {
+                        Ok(window) => {
+                            globals::window_manager().clear();
+                            globals::window_manager().push(window);
+                        }
+                        Err(err) => {
+                            tracing::error!("Could not show mission planning window. {err}");
+                        }
+                    }
+                }
+                WindowManagerAction::ShowMissionHr => {
+                    let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+
+                    match new_mission_hr_window(&context) {
+                        Ok(window) => {
+                            globals::window_manager().clear();
+                            globals::window_manager().push(window);
+                        }
+                        Err(err) => {
+                            tracing::error!("Could not show mission hr window. {err}");
+                        }
+                    }
+                }
+                WindowManagerAction::ShowMissionEquip => {
+                    let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+
+                    match new_mission_equip_window(&context) {
+                        Ok(window) => {
+                            globals::window_manager().clear();
+                            globals::window_manager().push(window);
+                        }
+                        Err(err) => {
+                            tracing::error!("Could not show mission equip window. {err}");
                         }
                     }
                 }

@@ -105,7 +105,7 @@ pub struct ButtonWidgetBehavior {
 pub fn create_button_widget(
     window_base: &WindowBase,
     advice: &str,
-    _window_manager_action: Option<WindowManagerAction>,
+    window_manager_action: Option<WindowManagerAction>,
     // callback:
     context: &WindowLayoutContext,
 ) -> Widget {
@@ -148,6 +148,7 @@ pub fn create_button_widget(
     let behavior = ButtonWidgetBehavior {
         text_button: TextButtonBehavior {
             text,
+            action: window_manager_action,
             ..Default::default()
         },
         sprite,

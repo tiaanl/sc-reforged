@@ -65,8 +65,6 @@ impl WidgetBehavior for TextButtonBehavior {
         _position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        tracing::info!("TextButton::on_mouse_up");
-
         let was_pressed = self.is_pressed;
         self.is_pressed = false;
 
@@ -75,7 +73,6 @@ impl WidgetBehavior for TextButtonBehavior {
         }
 
         if let Some(action) = &self.action {
-            println!("action");
             context.post_action(action.clone());
         }
 
