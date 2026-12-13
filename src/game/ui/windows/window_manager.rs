@@ -173,6 +173,10 @@ impl WindowManager {
         }
     }
 
+    pub fn post_action(&mut self, action: WindowManagerAction) {
+        self.window_manager_context.post_action(action);
+    }
+
     pub fn take_actions(&mut self) -> Vec<WindowManagerAction> {
         self.window_manager_context.take_actions()
     }

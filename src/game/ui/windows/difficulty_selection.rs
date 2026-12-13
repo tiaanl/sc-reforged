@@ -3,6 +3,7 @@ use glam::IVec2;
 use crate::{
     engine::assets::AssetError,
     game::{
+        campaign::Difficulty,
         globals,
         ui::{
             Rect,
@@ -10,6 +11,7 @@ use crate::{
             u32_to_color,
             widgets::{text_button::TextButtonBehavior, widget::Widget},
             windows::{
+                actions::WindowManagerAction,
                 window::{Window, WindowBehavior},
                 window_manager::WindowManager,
             },
@@ -76,13 +78,14 @@ pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
 
     // TODO: Highlight on hover flag on buttons.
 
-    let mut add_button = |rect: Rect, text: String| {
+    let mut add_button = |rect: Rect, text: String, action: WindowManagerAction| {
         let button = Widget::new(
             rect,
             TextButtonBehavior {
                 text,
                 font: Font::FifteenPoint,
                 custom_color: Some(u32_to_color(0xff19ff19)),
+                action: Some(action),
                 ..Default::default()
             },
         );
@@ -93,21 +96,25 @@ pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
     add_button(
         Rect::new(IVec2::new(15, 60), IVec2::new(330, 32)),
         "Easy".into(),
+        WindowManagerAction::StartWithDifficulty(Difficulty::Easy),
     );
 
     add_button(
         Rect::new(IVec2::new(15, 108), IVec2::new(330, 32)),
         "Normal".into(),
+        WindowManagerAction::StartWithDifficulty(Difficulty::Normal),
     );
 
     add_button(
         Rect::new(IVec2::new(15, 156), IVec2::new(330, 32)),
         "Hard".into(),
+        WindowManagerAction::StartWithDifficulty(Difficulty::Hard),
     );
 
     add_button(
         Rect::new(IVec2::new(15, 204), IVec2::new(330, 32)),
         "Sinister".into(),
+        WindowManagerAction::StartWithDifficulty(Difficulty::Sinister),
     );
 
     globals::window_manager().push(Window::new(common, DifficultySelectionWindowBehavior));

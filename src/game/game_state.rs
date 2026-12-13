@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 use glam::UVec2;
 
@@ -10,11 +10,11 @@ use crate::{
     },
     game::{
         assets::config::campaign_def::CampaignDefs,
+        campaign::{Campaign, CampaignRef},
         config::load_config,
         globals,
-        sim::SimWorld,
         ui::{
-            render::window_renderer::{UiMode, WindowRenderer},
+            render::window_renderer::WindowRenderer,
             windows::{
                 actions::WindowManagerAction,
                 bottombar::new_bottombar_window,
@@ -33,6 +33,9 @@ use crate::{
 /// The main state of the game.
 pub struct GameState {
     campaign_defs: CampaignDefs,
+
+    campaign_index: Option<usize>,
+    campaign: Option<CampaignRef>,
 
     surface_size: UVec2,
     surface_format: wgpu::TextureFormat,
@@ -54,11 +57,10 @@ impl GameState {
         let main_menu_window = new_main_menu_window(&context)?;
         globals::window_manager().push(main_menu_window);
 
-        let mission_planning_window = new_mission_planning_window(&context, "angola_tutorial")?;
-        globals::window_manager().push(mission_planning_window);
-
         Ok(Self {
             campaign_defs,
+            campaign_index: None,
+            campaign: None,
             surface_size: surface_desc.size,
             surface_format: surface_desc.format,
             world_layer: None,
@@ -79,60 +81,89 @@ impl GameState {
     pub fn input(&mut self, event: &InputEvent) {
         let ui_consumed = globals::window_manager().input(event);
 
-        let mut actions = globals::window_manager().take_actions();
-        for action in actions.drain(..) {
-            match action {
-                WindowManagerAction::Quit => tracing::info!("Quit game!"),
-                WindowManagerAction::StartCampaign(name) => match self.start_campaign(&name) {
-                    Ok(_) => {}
-                    Err(err) => {
-                        tracing::error!("Could not start campaign {name} - {err}");
+        let mut tries = 5;
+        loop {
+            let mut actions = globals::window_manager().take_actions();
+            if tries == 0 || actions.is_empty() {
+                break;
+            }
+            tries -= 1;
+            for action in actions.drain(..) {
+                match action {
+                    WindowManagerAction::Quit => tracing::info!("Quit game!"),
+                    WindowManagerAction::StartWithDifficulty(difficulty) => {
+                        match self.next_campaign() {
+                            Ok(_) => {
+                                if let Some(ref campaign) = self.campaign {
+                                    let mut campaign = campaign.borrow_mut();
+                                    campaign.difficulty = difficulty;
+                                    globals::window_manager()
+                                        .post_action(WindowManagerAction::ShowMissionPlanning);
+                                }
+                            }
+                            Err(err) => {
+                                tracing::warn!("Could not start campaign with difficulty. {err}");
+                            }
+                        }
                     }
-                },
-                WindowManagerAction::ShowDifficultySelectionWindow => {
-                    match show_difficulty_selection_window() {
+                    WindowManagerAction::StartCampaign(name) => match self.start_campaign(&name) {
                         Ok(_) => {}
                         Err(err) => {
-                            tracing::error!("Could not show difficulty selection window. {err}");
+                            tracing::error!("Could not start campaign {name} - {err}");
+                        }
+                    },
+                    WindowManagerAction::ShowDifficultySelectionWindow => {
+                        match show_difficulty_selection_window() {
+                            Ok(_) => {}
+                            Err(err) => {
+                                tracing::error!(
+                                    "Could not show difficulty selection window. {err}"
+                                );
+                            }
                         }
                     }
-                }
-                WindowManagerAction::ShowMissionPlanning => {
-                    let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+                    WindowManagerAction::ShowMissionPlanning => {
+                        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
 
-                    match new_mission_planning_window(&context, "angola_tutorial") {
-                        Ok(window) => {
-                            globals::window_manager().clear();
-                            globals::window_manager().push(window);
-                        }
-                        Err(err) => {
-                            tracing::error!("Could not show mission planning window. {err}");
+                        let campaign = Rc::clone(self.campaign.as_ref().unwrap());
+
+                        match new_mission_planning_window(campaign, &context) {
+                            Ok(window) => {
+                                globals::window_manager().clear();
+                                globals::window_manager().push(window);
+                            }
+                            Err(err) => {
+                                tracing::error!("Could not show mission planning window. {err}");
+                            }
                         }
                     }
-                }
-                WindowManagerAction::ShowMissionHr => {
-                    let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+                    WindowManagerAction::ShowMissionHr => {
+                        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
 
-                    match new_mission_hr_window(&context) {
-                        Ok(window) => {
-                            globals::window_manager().clear();
-                            globals::window_manager().push(window);
-                        }
-                        Err(err) => {
-                            tracing::error!("Could not show mission hr window. {err}");
+                        match new_mission_hr_window(
+                            Rc::clone(self.campaign.as_ref().unwrap()),
+                            &context,
+                        ) {
+                            Ok(window) => {
+                                globals::window_manager().clear();
+                                globals::window_manager().push(window);
+                            }
+                            Err(err) => {
+                                tracing::error!("Could not show mission hr window. {err}");
+                            }
                         }
                     }
-                }
-                WindowManagerAction::ShowMissionEquip => {
-                    let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+                    WindowManagerAction::ShowMissionEquip => {
+                        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
 
-                    match new_mission_equip_window(&context) {
-                        Ok(window) => {
-                            globals::window_manager().clear();
-                            globals::window_manager().push(window);
-                        }
-                        Err(err) => {
-                            tracing::error!("Could not show mission equip window. {err}");
+                        match new_mission_equip_window(&context) {
+                            Ok(window) => {
+                                globals::window_manager().clear();
+                                globals::window_manager().push(window);
+                            }
+                            Err(err) => {
+                                tracing::error!("Could not show mission equip window. {err}");
+                            }
                         }
                     }
                 }
@@ -161,7 +192,36 @@ impl GameState {
         globals::window_manager().render(render_context, render_target, &mut self.window_renderer);
     }
 
-    fn start_campaign(&mut self, name: &str) -> Result<(), AssetError> {
+    fn next_campaign(&mut self) -> Result<(), AssetError> {
+        let start = self.campaign_index.map(|index| index + 1).unwrap_or(0);
+
+        self.campaign_index = self
+            .campaign_defs
+            .campaign_defs
+            .iter()
+            .skip(start)
+            .position(|campaign_def| !campaign_def.exclude_from_campaign_tree);
+
+        let Some(campaign_def) = self
+            .campaign_index
+            .and_then(|index| self.campaign_defs.campaign_defs.get(index))
+        else {
+            return Ok(());
+        };
+
+        let campaign = Campaign::new(campaign_def)?;
+
+        self.campaign = Some(Rc::new(RefCell::new(campaign)));
+
+        Ok(())
+    }
+
+    fn start_campaign(&mut self, _name: &str) -> Result<(), AssetError> {
+        self.next_campaign()?;
+
+        // println!("index: {:?}", self.campaign_index);
+
+        /*
         tracing::info!("Starting campaign: {name}");
 
         let Some(campaign_def) = self
@@ -182,6 +242,7 @@ impl GameState {
         self.window_renderer.set_ui_mode(UiMode::Dynamic);
         self.world_layer = Some(WorldLayer::new(self.surface_size, self.surface_format, sim));
         self.spawn_game_ui()?;
+        */
 
         Ok(())
     }

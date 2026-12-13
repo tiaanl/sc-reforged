@@ -1,20 +1,36 @@
+use std::path::PathBuf;
+
 use glam::{Vec2, Vec3};
 
-use crate::game::config::parser::{ConfigLine, ConfigLines};
+use crate::{
+    engine::assets::AssetError,
+    game::{
+        assets::config::campaign_def::CampaignDef,
+        config::{Objective, PlanningObjectives, load_config, parser::ConfigLines},
+        globals,
+    },
+};
 
-#[derive(Debug, Default)]
+#[derive(Default)]
+pub struct GameTime {
+    pub hours: i32,
+    pub minutes: i32,
+    pub seconds: i32,
+}
+
+#[derive(Clone, Default)]
+pub enum Difficulty {
+    Easy,
+    #[default]
+    Normal,
+    Hard,
+    Sinister,
+}
+
+#[derive(Default)]
 pub struct ViewInitial {
     pub from: Vec2,
     pub to: Vec2,
-}
-
-impl From<ConfigLine> for ViewInitial {
-    fn from(value: ConfigLine) -> Self {
-        Self {
-            from: Vec2::new(value.param(0), value.param(1)),
-            to: Vec2::new(value.param(2), value.param(3)),
-        }
-    }
 }
 
 /*
@@ -33,7 +49,6 @@ TOD_DATA_FOG_G   0.022    0.070    0.111    0.111    0.200    0.350    0.365    
 TOD_DATA_FOG_B   0.022    0.050    0.089    0.089    0.200    0.350    0.320    0.290    0.510    0.470   0.440   0.440   0.440    0.400    0.440   0.400   0.400   0.400   0.400   0.300   0.089   0.089   0.040   0.022
 */
 
-#[derive(Debug)]
 pub struct TimeOfDayEntry {
     pub sun_dir: Vec3,
     pub sun_color: Vec3,
@@ -57,105 +72,140 @@ impl Default for TimeOfDayEntry {
 // SKY_TEXTURE_TO_USE [i] [texturename] [trans_delay] [world_to_tvert_scalar] [world_to_tverts_sc_trans]
 #[derive(Debug, Default)]
 pub struct SkyTexture {
-    pub _index: i32,
-    pub _name: String,
-    pub _trans_delay: i32,
-    pub _world_to_tvert_scalar: f32,
-    pub _world_to_tverts_sc_trans: f32,
+    pub index: i32,
+    pub name: String,
+    pub trans_delay: i32,
+    pub world_to_tvert_scalar: f32,
+    pub world_to_tverts_sc_trans: f32,
 }
 
-#[derive(Debug, Default)]
+pub type CampaignRef = std::rc::Rc<std::cell::RefCell<Campaign>>;
+
+#[derive(Default)]
 pub struct Campaign {
-    pub view_initial: ViewInitial,
+    pub title: String,
+
+    pub base_name: String,
     pub mtf_name: Option<String>,
 
+    pub starting_time: GameTime,
     pub time_of_day: [TimeOfDayEntry; 24],
 
+    pub difficulty: Difficulty,
+
+    pub view_initial: ViewInitial,
     pub sky_textures: Vec<SkyTexture>,
+
+    pub objectives: Vec<Objective>,
 }
 
-impl From<ConfigLines> for Campaign {
-    fn from(value: ConfigLines) -> Self {
-        let mut campaign = Self::default();
+impl Campaign {
+    pub fn new(campaign_def: &CampaignDef) -> Result<Self, AssetError> {
+        let mut campaign = Self {
+            title: campaign_def.title.clone(),
+            base_name: campaign_def.base_name.clone(),
+            ..Default::default()
+        };
 
-        for line in value.into_iter() {
+        campaign.load_campaign(&campaign_def.base_name)?;
+        campaign.load_planning_objectives(&campaign_def.base_name)?;
+
+        Ok(campaign)
+    }
+
+    fn load_campaign(&mut self, base_name: &str) -> Result<(), AssetError> {
+        let path = PathBuf::from("campaign")
+            .join(base_name)
+            .join(base_name)
+            .with_extension("txt");
+
+        let data = globals::file_system().load(path)?;
+        let text = String::from_utf8_lossy(&data);
+        let config_lines = ConfigLines::parse(&text);
+
+        for line in config_lines.into_iter() {
             match line.key.as_str() {
-                "SPECIFY_VIEW_INITIAL" => campaign.view_initial = line.into(),
-                "SPECIFY_MTF" => campaign.mtf_name = line.maybe_param(0),
+                "SPECIFY_VIEW_INITIAL" => {
+                    self.view_initial = ViewInitial {
+                        from: Vec2::new(line.param(0), line.param(1)),
+                        to: Vec2::new(line.param(2), line.param(3)),
+                    }
+                }
+                "SPECIFY_MTF" => self.mtf_name = line.maybe_param(0),
                 "TOD_DATA_SUN_X" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].sun_dir.x = param;
+                            self.time_of_day[i].sun_dir.x = param;
                         }
                     }
                 }
                 "TOD_DATA_SUN_Y" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].sun_dir.y = param;
+                            self.time_of_day[i].sun_dir.y = param;
                         }
                     }
                 }
                 "TOD_DATA_SUN_Z" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].sun_dir.z = param;
+                            self.time_of_day[i].sun_dir.z = param;
                         }
                     }
                 }
                 "TOD_DATA_SUN_R" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].sun_color.x = param;
+                            self.time_of_day[i].sun_color.x = param;
                         }
                     }
                 }
                 "TOD_DATA_SUN_G" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].sun_color.y = param;
+                            self.time_of_day[i].sun_color.y = param;
                         }
                     }
                 }
                 "TOD_DATA_SUN_B" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].sun_color.z = param;
+                            self.time_of_day[i].sun_color.z = param;
                         }
                     }
                 }
                 "TOD_DATA_FOG_D" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].fog_distance = param;
+                            self.time_of_day[i].fog_distance = param;
                         }
                     }
                 }
                 "TOD_DATA_FOG_N" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].fog_near_fraction = param;
+                            self.time_of_day[i].fog_near_fraction = param;
                         }
                     }
                 }
                 "TOD_DATA_FOG_R" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].fog_color.x = param;
+                            self.time_of_day[i].fog_color.x = param;
                         }
                     }
                 }
                 "TOD_DATA_FOG_G" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].fog_color.y = param;
+                            self.time_of_day[i].fog_color.y = param;
                         }
                     }
                 }
                 "TOD_DATA_FOG_B" => {
                     for i in 0..24 {
                         if let Some(param) = line.maybe_param(i) {
-                            campaign.time_of_day[i].fog_color.z = param;
+                            self.time_of_day[i].fog_color.z = param;
                         }
                     }
                 }
@@ -163,13 +213,13 @@ impl From<ConfigLines> for Campaign {
                 "SKY_TEXTURE_TO_USE" => {
                     // SKY_TEXTURE_TO_USE 0 sky_cloud1.bmp 32000 0.00012 0.00002
                     let sky_texture = SkyTexture {
-                        _index: line.param(0),
-                        _name: line.param(1),
-                        _trans_delay: line.param(2),
-                        _world_to_tvert_scalar: line.param(3),
-                        _world_to_tverts_sc_trans: line.param(4),
+                        index: line.param(0),
+                        name: line.param(1),
+                        trans_delay: line.param(2),
+                        world_to_tvert_scalar: line.param(3),
+                        world_to_tverts_sc_trans: line.param(4),
                     };
-                    campaign.sky_textures.push(sky_texture);
+                    self.sky_textures.push(sky_texture);
                 }
 
                 _ => {
@@ -178,6 +228,24 @@ impl From<ConfigLines> for Campaign {
             }
         }
 
-        campaign
+        Ok(())
+    }
+
+    fn load_planning_objectives(&mut self, base_name: &str) -> Result<(), AssetError> {
+        let mut planning_objectives: PlanningObjectives = load_config(
+            PathBuf::from("campaign")
+                .join(base_name)
+                .join("planning_objectives.txt"),
+        )?;
+
+        self.starting_time = GameTime {
+            hours: planning_objectives.default_insertion_time[0],
+            minutes: planning_objectives.default_insertion_time[1],
+            seconds: planning_objectives.default_insertion_time[2],
+        };
+
+        std::mem::swap(&mut self.objectives, &mut planning_objectives.objectives);
+
+        Ok(())
     }
 }

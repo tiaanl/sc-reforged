@@ -7,7 +7,6 @@ use crate::{
     game::{config::parser::ConfigLines, file_system::FileSystem, globals},
 };
 
-mod campaign;
 mod character_profiles;
 pub mod help_window_defs;
 mod image_defs;
@@ -19,7 +18,6 @@ mod planning_objectives;
 mod terrain_mapping;
 pub mod window_base;
 
-pub use campaign::*;
 pub use character_profiles::*;
 pub use image_defs::*;
 pub use model_lods::*;

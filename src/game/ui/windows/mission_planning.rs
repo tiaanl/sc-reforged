@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::Arc};
 use crate::{
     engine::{assets::AssetError, storage::Handle},
     game::{
-        config::{PlanningObjectives, load_config},
+        campaign::CampaignRef,
         globals,
         ui::{
             render::window_renderer::{Font, FontColor},
@@ -32,8 +32,7 @@ use super::window_manager_context::WindowManagerContext;
 pub struct MissionPlanningBehavior {
     /// Name of the campaign being planned; selects the folder that objective
     /// images are loaded from.
-    campaign: String,
-    planning_objectives: PlanningObjectives,
+    campaign: CampaignRef,
     /// List of objectives, one row per entry in `planning_objectives`.
     objective_list: Option<Handle<Widget>>,
     /// Main display that shows the selected objective's image.
@@ -48,7 +47,8 @@ impl MissionPlanningBehavior {
             return;
         };
 
-        let Some(objective) = self.planning_objectives.objectives.get(index) else {
+        let objectives = &self.campaign.borrow().objectives;
+        let Some(objective) = objectives.get(index) else {
             return;
         };
 
@@ -58,7 +58,7 @@ impl MissionPlanningBehavior {
         } else {
             let path = PathBuf::from("textures")
                 .join("campaign_specific")
-                .join(&self.campaign)
+                .join(&self.campaign.borrow().base_name)
                 .join(jpg_name)
                 .with_extension("jpg");
             match globals::images().load(&path) {
@@ -92,16 +92,9 @@ impl WindowBehavior for MissionPlanningBehavior {
 
 /// Loads the campaign objectives and builds the mission-planning window.
 pub fn new_mission_planning_window(
+    campaign: CampaignRef,
     context: &WindowLayoutContext,
-    campaign: &str,
 ) -> Result<Window, AssetError> {
-    // Attempt to load the planning_objectives.txt.
-    let planning_objectives: PlanningObjectives = load_config(
-        PathBuf::from("campaign")
-            .join(campaign)
-            .join("planning_objectives.txt"),
-    )?;
-
     let window_base = globals::window_bases().get("mission_planning")?;
 
     let rect = window_base.resolve_layout_rect(context);
@@ -124,13 +117,10 @@ pub fn new_mission_planning_window(
         window_base.resolve_button_advice("r_obj_display", context)
     {
         let mut behavior = ListBoxWidget::vertical();
-        behavior.set_items(
-            planning_objectives
-                .objectives
-                .iter()
-                .map(ListBoxItem::objective)
-                .collect(),
-        );
+
+        let objectives = &campaign.borrow().objectives;
+        behavior.set_items(objectives.iter().map(ListBoxItem::objective).collect());
+
         let handle = common.push_widget(Widget::new(objective_list_rect, behavior));
         // Select the first objective once the window starts processing
         // events, so its image is shown through the normal selection path.
@@ -234,8 +224,7 @@ pub fn new_mission_planning_window(
     Ok(Window::new(
         common,
         MissionPlanningBehavior {
-            campaign: campaign.to_string(),
-            planning_objectives,
+            campaign,
             objective_list,
             image,
         },

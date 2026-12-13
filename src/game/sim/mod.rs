@@ -11,7 +11,7 @@ use crate::{
         transform::Transform,
     },
     game::{
-        assets::config::campaign_def::CampaignDef,
+        campaign::Campaign,
         config::{CharacterProfiles, Mtf, ObjectType, TerrainMapping, load_config},
         globals,
         render::world::WorldRenderSnapshot,
@@ -62,9 +62,9 @@ pub struct SimWorld {
 }
 
 impl SimWorld {
-    pub fn new(campaign_def: &CampaignDef) -> Result<Self, AssetError> {
+    pub fn new(campaign: &Campaign) -> Result<Self, AssetError> {
         let mut world = World::default();
-        init_sim_world(&mut world, campaign_def)?;
+        init_sim_world(&mut world, campaign)?;
 
         let update_schedule = build_update_schedule();
         let extract_schedule = build_extract_schedule();
@@ -116,14 +116,7 @@ pub struct SimWorldState {
     pub ui: Ui,
 }
 
-fn init_sim_world(world: &mut World, campaign_def: &CampaignDef) -> Result<(), AssetError> {
-    let campaign = load_config::<crate::game::config::Campaign>(
-        PathBuf::from("campaign")
-            .join(&campaign_def.base_name)
-            .join(&campaign_def.base_name)
-            .with_extension("txt"),
-    )?;
-
+fn init_sim_world(world: &mut World, campaign: &Campaign) -> Result<(), AssetError> {
     world.init_resource::<Time>();
     world.init_resource::<SimulationControl>();
     world.init_resource::<InputState>();
@@ -136,7 +129,7 @@ fn init_sim_world(world: &mut World, campaign_def: &CampaignDef) -> Result<(), A
 
     let time_of_day = 12.0;
 
-    world.insert_resource(day_night_cycle::DayNightCycle::from_campaign(&campaign));
+    world.insert_resource(day_night_cycle::DayNightCycle::from_campaign(campaign));
 
     world.add_observer(world_interaction::on_clicked);
 
@@ -215,7 +208,7 @@ fn init_sim_world(world: &mut World, campaign_def: &CampaignDef) -> Result<(), A
         FreeCameraController::new(1000.0, 0.2),
     ));
 
-    init_terrain(world, campaign_def)?;
+    init_terrain(world, campaign)?;
 
     init_objects(world, campaign)?;
 
@@ -234,12 +227,12 @@ fn init_sim_world(world: &mut World, campaign_def: &CampaignDef) -> Result<(), A
     Ok(())
 }
 
-fn init_terrain(world: &mut World, campaign_def: &CampaignDef) -> Result<(), AssetError> {
+fn init_terrain(world: &mut World, campaign: &Campaign) -> Result<(), AssetError> {
     let terrain = {
         let terrain_mapping = load_config::<TerrainMapping>(
             PathBuf::from("textures")
                 .join("terrain")
-                .join(&campaign_def.base_name)
+                .join(&campaign.base_name)
                 .join("terrain_mapping.txt"),
         )?;
 
@@ -280,7 +273,7 @@ fn init_terrain(world: &mut World, campaign_def: &CampaignDef) -> Result<(), Ass
         }
 
         let height_map = {
-            let path = PathBuf::from("maps").join(format!("{}.pcx", campaign_def.base_name));
+            let path = PathBuf::from("maps").join(format!("{}.pcx", campaign.base_name));
             tracing::info!("Loading terrain height map: {}", path.display());
             load_new_height_map(
                 path,
@@ -307,10 +300,7 @@ fn init_terrain(world: &mut World, campaign_def: &CampaignDef) -> Result<(), Ass
     Ok(())
 }
 
-fn init_objects(
-    world: &mut World,
-    campaign: crate::game::config::Campaign,
-) -> Result<(), AssetError> {
+fn init_objects(world: &mut World, campaign: &Campaign) -> Result<(), AssetError> {
     world.insert_resource(StaticBvh::new(8));
     world.insert_resource(DynamicBvh::default());
 

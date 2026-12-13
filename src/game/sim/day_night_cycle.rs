@@ -1,7 +1,7 @@
 use bevy_ecs::prelude::*;
 use glam::Vec3;
 
-use crate::game::{config::Campaign, track::Track};
+use crate::game::{campaign::Campaign, track::Track};
 
 /// Holds data for the sun and fog values throughout the day and night.
 #[derive(Default, Resource)]
