@@ -37,6 +37,11 @@ pub struct MissionPlanningBehavior {
     objective_list: Option<Handle<Widget>>,
     /// Main display that shows the selected objective's image.
     image: Option<Handle<Widget>>,
+
+    /// Handle to the time forward button.
+    time_forward: Handle<Widget>,
+    /// Handle to the time back button.
+    time_back: Handle<Widget>,
 }
 
 impl MissionPlanningBehavior {
@@ -72,6 +77,20 @@ impl MissionPlanningBehavior {
 
         window.send_event(image_widget, WidgetEvent::ChangeImage(image));
     }
+
+    fn adjust_time(&self, amount: i32) {
+        let time = &mut self.campaign.borrow_mut().starting_time;
+
+        time.minutes += amount;
+        while time.minutes > 59 {
+            time.hours += 1;
+            time.minutes -= 60;
+        }
+        while time.minutes < 0 {
+            time.hours -= 1;
+            time.minutes += 60;
+        }
+    }
 }
 
 impl WindowBehavior for MissionPlanningBehavior {
@@ -82,10 +101,20 @@ impl WindowBehavior for MissionPlanningBehavior {
         event: &WidgetEvent,
         _context: &mut WindowManagerContext,
     ) {
-        if let WidgetEvent::ListBoxSelectionChanged(Some(index)) = event
-            && Some(source) == self.objective_list
-        {
-            self.show_objective_image(window, *index);
+        match event {
+            WidgetEvent::ListBoxSelectionChanged(Some(index))
+                if Some(source) == self.objective_list =>
+            {
+                self.show_objective_image(window, *index);
+            }
+            WidgetEvent::Clicked => {
+                if source == self.time_forward {
+                    self.adjust_time(1)
+                } else if source == self.time_back {
+                    self.adjust_time(-1)
+                }
+            }
+            _ => (),
         }
     }
 }
@@ -200,14 +229,14 @@ pub fn new_mission_planning_window(
         common.push_widget(time_display);
     }
 
-    common.push_widget(create_button_widget(
+    let time_forward = common.push_widget(create_button_widget(
         &window_base,
         "b_time_forward",
         None,
         context,
     ));
 
-    common.push_widget(create_button_widget(
+    let time_back = common.push_widget(create_button_widget(
         &window_base,
         "b_time_back",
         None,
@@ -228,6 +257,8 @@ pub fn new_mission_planning_window(
             campaign,
             objective_list,
             image,
+            time_forward,
+            time_back,
         },
     ))
 }
