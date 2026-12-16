@@ -136,7 +136,6 @@ impl WidgetBehavior for MainMenuButtonBehavior {
     fn render(
         &mut self,
         _widget: &mut WidgetCommon,
-        origin: IVec2,
         _delta_time_ms: i32,
         _window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
@@ -153,7 +152,7 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         // Keep layer anchors fixed so reversing hover never accumulates drift.
         self.shadow.render(
             window_render_items,
-            origin.as_vec2() + shadow_position - self.shadow.rect.position.as_vec2(),
+            shadow_position - self.shadow.rect.position.as_vec2(),
             shadow_alpha,
         );
         if is_pressed {
@@ -161,13 +160,13 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         } else {
             &self.text
         }
-        .render(window_render_items, origin.as_vec2(), text_alpha);
+        .render(window_render_items, Vec2::ZERO, text_alpha);
         if is_pressed {
             &self.bullet_pressed
         } else {
             &self.bullet
         }
-        .render(window_render_items, origin.as_vec2(), 1.0 / 255.0);
+        .render(window_render_items, Vec2::ZERO, 1.0 / 255.0);
     }
 }
 
@@ -195,7 +194,7 @@ impl ButtonLayer {
     }
 
     /// Queues a decal-alpha layer with a fractional offset and inverse alpha.
-    fn render(&self, render_items: &mut WindowRenderItems, origin: Vec2, alpha: f32) {
+    fn render(&self, render_items: &mut WindowRenderItems, offset: Vec2, alpha: f32) {
         let Some(sprite) = globals::sprites().get(self.sprite) else {
             return;
         };
@@ -217,7 +216,7 @@ impl ButtonLayer {
         );
         // Preserve subpixel shadow travel all the way to the GPU vertices.
         for vertex in &mut mesh.vertices {
-            vertex.pos = (Vec2::from_array(vertex.pos) + origin).to_array();
+            vertex.pos = (Vec2::from_array(vertex.pos) + offset).to_array();
         }
         mesh.blend_mode = UiBlendMode::MainMenu;
         render_items.render_mesh(mesh);

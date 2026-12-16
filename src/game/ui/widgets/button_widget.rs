@@ -201,7 +201,6 @@ impl WidgetBehavior for ButtonWidgetBehavior {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        origin: IVec2,
         delta_time_ms: i32,
         window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
@@ -209,7 +208,6 @@ impl WidgetBehavior for ButtonWidgetBehavior {
         let Some(ref sprite) = self.sprite else {
             self.text_button.render(
                 widget,
-                origin,
                 delta_time_ms,
                 window_render_context,
                 window_render_items,
@@ -236,11 +234,6 @@ impl WidgetBehavior for ButtonWidgetBehavior {
             return;
         };
 
-        window_render_items.render_sprite(
-            widget.rect.position + origin,
-            sprite.sprite,
-            frame_index,
-            1.0,
-        );
+        window_render_items.render_sprite(widget.rect.position, sprite.sprite, frame_index, 1.0);
     }
 }

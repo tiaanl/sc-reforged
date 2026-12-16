@@ -85,10 +85,10 @@ pub trait WidgetBehavior: Any {
         let _ = delta_time;
     }
 
+    /// Queues draw items using window-local coordinates.
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        origin: IVec2,
         delta_time_ms: i32,
         window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
@@ -208,13 +208,13 @@ impl Widget {
         self.behavior.update(&mut self.common, delta);
     }
 
+    /// Queues the widget's draw items within the window's origin scope.
     pub fn render(
         &mut self,
-        origin: IVec2,
         context: &mut WindowRenderContext,
         render_items: &mut WindowRenderItems,
     ) {
         self.behavior
-            .render(&mut self.common, origin, 0, context, render_items)
+            .render(&mut self.common, 0, context, render_items)
     }
 }

@@ -335,12 +335,11 @@ impl WidgetBehavior for ListBoxWidget {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        origin: IVec2,
         _delta_time_ms: i32,
         context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
     ) {
-        let rect = widget.rect.offset(origin);
+        let rect = widget.rect;
 
         // 1. Draw list-box chrome.
         if self.render_panel_background && !self.force_flat_background {

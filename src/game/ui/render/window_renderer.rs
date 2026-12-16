@@ -100,14 +100,25 @@ impl WindowRenderItems {
         self.0.extend(other.0.iter().cloned());
     }
 
-    /// Set a clip rect for subsequent items.
+    /// Pushes an offset relative to the current origin for subsequent items.
+    pub fn push_origin(&mut self, offset: IVec2) {
+        self.0.push(WindowRenderItem::PushOrigin { offset });
+    }
+
+    /// Restores the previous origin.
+    pub fn pop_origin(&mut self) {
+        self.0.push(WindowRenderItem::PopOrigin);
+    }
+
+    /// Pushes a clip rect in the current coordinate space, intersected with
+    /// the active clip. The resulting clip stays fixed if the origin changes.
     pub fn push_clip_rect(&mut self, clip_rect: Rect) {
         self.0.push(WindowRenderItem::PushClipRect { clip_rect });
     }
 
-    /// Clear any set clip rects.
+    /// Restores the previous clip rect.
     pub fn pop_clip_rect(&mut self) {
-        self.0.push(WindowRenderItem::ClearClipRect);
+        self.0.push(WindowRenderItem::PopClipRect);
     }
 
     /// Queues a textured rectangle drawn from a window-base geometry block.
@@ -178,7 +189,7 @@ impl WindowRenderItems {
         });
     }
 
-    /// Queues a prebuilt UI mesh draw.
+    /// Queues a prebuilt UI mesh in the current coordinate space.
     pub fn render_mesh(&mut self, mesh: UiMesh) {
         self.0.push(WindowRenderItem::Mesh { mesh });
     }
@@ -285,26 +296,39 @@ impl WindowRenderer {
         render_target: &RenderTarget,
         items: &WindowRenderItems,
     ) {
-        let mut meshes = Vec::new();
         let white_texture = self.ui_mesh_renderer.solid_white_texture();
+        let meshes = Self::resolve_render_items(items, white_texture);
+        self.ui_mesh_renderer
+            .submit(render_context, render_target, meshes.as_slice());
+    }
 
-        let mut clip_stack: Vec<Rect> = Vec::default();
+    /// Resolves local draw coordinates and clip rectangles into framebuffer pixels.
+    fn resolve_render_items(
+        items: &WindowRenderItems,
+        white_texture: Handle<Texture>,
+    ) -> Vec<UiMesh> {
+        let mut meshes = Vec::new();
+        let mut origin_stack = Vec::new();
+        let mut clip_stack: Vec<Rect> = Vec::new();
 
         for item in items.0.iter() {
+            let origin = origin_stack.last().copied().unwrap_or(IVec2::ZERO);
+            let clip_rect = clip_stack.last().copied();
             match item {
-                WindowRenderItem::PushClipRect { clip_rect } => {
-                    // Push the intersection of the top clip rect or if the
-                    // stack is empty, just the specified one.
-                    let rect = clip_stack
-                        .last()
-                        .cloned()
-                        .map(|rect| rect.intersection(*clip_rect))
-                        .unwrap_or(*clip_rect);
-
-                    clip_stack.push(rect);
+                WindowRenderItem::PushOrigin { offset } => {
+                    origin_stack.push(origin + *offset);
                 }
-                WindowRenderItem::ClearClipRect => {
-                    let _ = clip_stack.pop();
+                WindowRenderItem::PopOrigin => {
+                    origin_stack.pop();
+                }
+                WindowRenderItem::PushClipRect {
+                    clip_rect: local_clip,
+                } => {
+                    let rect = local_clip.offset(origin);
+                    clip_stack.push(clip_rect.map_or(rect, |parent| parent.intersection(rect)));
+                }
+                WindowRenderItem::PopClipRect => {
+                    clip_stack.pop();
                 }
                 WindowRenderItem::TexturedRect {
                     rect,
@@ -314,15 +338,27 @@ impl WindowRenderer {
                     color,
                 } => {
                     let mesh = with_clip_rect(
-                        UiMesh::textured_rect(*rect, *texture, *uv_min, *uv_max, *color),
-                        clip_stack.last().cloned(),
+                        UiMesh::textured_rect(
+                            rect.offset(origin),
+                            *texture,
+                            *uv_min,
+                            *uv_max,
+                            *color,
+                        ),
+                        clip_rect,
                     );
                     meshes.push(mesh);
                 }
                 WindowRenderItem::SolidRect { rect, color } => {
                     let mesh = with_clip_rect(
-                        UiMesh::textured_rect(*rect, white_texture, Vec2::ZERO, Vec2::ONE, *color),
-                        clip_stack.last().cloned(),
+                        UiMesh::textured_rect(
+                            rect.offset(origin),
+                            white_texture,
+                            Vec2::ZERO,
+                            Vec2::ONE,
+                            *color,
+                        ),
+                        clip_rect,
                     );
 
                     meshes.push(mesh);
@@ -334,10 +370,10 @@ impl WindowRenderer {
                 } => push_border_meshes(
                     &mut meshes,
                     white_texture,
-                    *rect,
+                    rect.offset(origin),
                     *thickness,
                     *color,
-                    clip_stack.last().cloned(),
+                    clip_rect,
                 ),
                 WindowRenderItem::Sprite {
                     pos,
@@ -364,13 +400,13 @@ impl WindowRenderer {
 
                     let mesh = with_clip_rect(
                         UiMesh::textured_rect(
-                            Rect::new(*pos, size),
+                            Rect::new(*pos + origin, size),
                             sprite_data.texture,
                             uv_min,
                             uv_max,
                             color,
                         ),
-                        clip_stack.last().cloned(),
+                        clip_rect,
                     );
 
                     meshes.push(mesh);
@@ -395,6 +431,7 @@ impl WindowRenderer {
 
                     let texture_size = texture_data.size.as_vec2();
                     let letter_spacing = font.letter_spacing();
+                    let pos = *pos + origin;
                     let mut x = pos.x;
 
                     for byte in text {
@@ -418,7 +455,7 @@ impl WindowRenderer {
                                     uv_max,
                                     *color,
                                 ),
-                                clip_stack.last().cloned(),
+                                clip_rect,
                             );
 
                             meshes.push(mesh);
@@ -435,22 +472,39 @@ impl WindowRenderer {
                     }
                 }
                 WindowRenderItem::Mesh { mesh } => {
-                    meshes.push(with_clip_rect(mesh.clone(), clip_stack.last().cloned()));
+                    let mut mesh = mesh.clone();
+                    if origin != IVec2::ZERO {
+                        let offset = origin.as_vec2();
+                        for vertex in &mut mesh.vertices {
+                            vertex.pos = (Vec2::from_array(vertex.pos) + offset).to_array();
+                        }
+                    }
+                    mesh.clip_rect = match mesh.clip_rect {
+                        Some(local_clip) => {
+                            let rect = local_clip.offset(origin);
+                            Some(clip_rect.map_or(rect, |parent| parent.intersection(rect)))
+                        }
+                        None => clip_rect,
+                    };
+                    meshes.push(mesh);
                 }
             }
         }
 
-        self.ui_mesh_renderer
-            .submit(render_context, render_target, meshes.as_slice());
+        meshes
     }
 }
 
 #[derive(Clone)]
 enum WindowRenderItem {
+    PushOrigin {
+        offset: IVec2,
+    },
+    PopOrigin,
     PushClipRect {
         clip_rect: Rect,
     },
-    ClearClipRect,
+    PopClipRect,
     TexturedRect {
         rect: Rect,
         texture: Handle<Texture>,
@@ -592,6 +646,70 @@ fn first_measured_char(text: &[u8]) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::storage::Storage;
+
+    #[test]
+    fn nested_origins_restore_draw_positions_and_keep_clips_fixed() {
+        let texture = Storage::<Texture, ()>::default().insert(());
+        let rect = Rect::from_size(IVec2::splat(20));
+        let mut items = WindowRenderItems::default();
+
+        items.render_solid_rect(rect, Vec4::ONE);
+        items.push_clip_rect(rect.offset(IVec2::new(0, 10)));
+        items.push_origin(IVec2::new(12, 8));
+        items.push_clip_rect(rect);
+        items.push_origin(IVec2::new(3, 5));
+        items.render_solid_rect(rect, Vec4::ONE);
+        items.pop_origin();
+        items.pop_clip_rect();
+        items.render_solid_rect(rect, Vec4::ONE);
+        items.pop_origin();
+        items.pop_clip_rect();
+        items.render_solid_rect(rect, Vec4::ONE);
+
+        let meshes = WindowRenderer::resolve_render_items(&items, texture);
+        let positions: Vec<_> = meshes.iter().map(|mesh| mesh.vertices[0].pos).collect();
+        assert_eq!(
+            positions,
+            [[0.0, 0.0], [15.0, 13.0], [12.0, 8.0], [0.0, 0.0]]
+        );
+        let clips: Vec<_> = meshes
+            .iter()
+            .map(|mesh| mesh.clip_rect.map(|clip| (clip.position, clip.size)))
+            .collect();
+        assert_eq!(
+            clips,
+            [
+                None,
+                Some((IVec2::new(12, 10), IVec2::new(8, 18))),
+                Some((IVec2::new(0, 10), IVec2::splat(20))),
+                None,
+            ]
+        );
+    }
+
+    #[test]
+    fn origin_translates_prebuilt_mesh_vertices_and_clip() {
+        let texture = Storage::<Texture, ()>::default().insert(());
+        let rect = Rect::from_size(IVec2::splat(10));
+        let offset = IVec2::new(30, 40);
+        let mut mesh = UiMesh::textured_rect(rect, texture, Vec2::ZERO, Vec2::ONE, Vec4::ONE)
+            .with_clip_rect(rect);
+        mesh.vertices[0].pos = [0.25, 0.5];
+
+        let mut items = WindowRenderItems::default();
+        items.push_origin(offset);
+        items.push_clip_rect(rect.offset(IVec2::new(5, 0)));
+        items.render_mesh(mesh);
+        items.pop_clip_rect();
+        items.pop_origin();
+
+        let meshes = WindowRenderer::resolve_render_items(&items, texture);
+        assert_eq!(meshes[0].vertices[0].pos, [30.25, 40.5]);
+        let clip = meshes[0].clip_rect.unwrap();
+        assert_eq!(clip.position, IVec2::new(35, 40));
+        assert_eq!(clip.size, IVec2::new(5, 10));
+    }
 
     #[test]
     fn text_height_uses_first_non_space_character() {

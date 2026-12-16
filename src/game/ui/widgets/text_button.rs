@@ -93,7 +93,6 @@ impl WidgetBehavior for TextButtonBehavior {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        origin: IVec2,
         _delta_time_ms: i32,
         context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
@@ -103,7 +102,7 @@ impl WidgetBehavior for TextButtonBehavior {
         } else {
             self.font.primary_color()
         };
-        window_render_items.render_border(widget.rect.offset(origin), 1, color);
+        window_render_items.render_border(widget.rect, 1, color);
 
         // TODO: Match the original button render states more closely. The
         // current button only nudges the text when pressed instead of using
@@ -116,7 +115,7 @@ impl WidgetBehavior for TextButtonBehavior {
         ) + IVec2::splat(self.is_pressed as i32);
 
         window_render_items.render_text(
-            origin + widget.rect.position + text_offset,
+            widget.rect.position + text_offset,
             self.text.as_bytes(),
             self.font,
             self.custom_color,

@@ -67,12 +67,11 @@ impl WidgetBehavior for ScrollBarWidgetBehavior {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        origin: IVec2,
         _delta_time_ms: i32,
         _window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
     ) {
-        let rect = widget.rect.offset(origin);
+        let rect = widget.rect;
         window_render_items.render_border(rect, 1, Vec4::ONE);
 
         // TODO: Draw the sprite thumb from the button advice.

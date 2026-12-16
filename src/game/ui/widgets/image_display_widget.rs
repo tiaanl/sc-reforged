@@ -1,4 +1,4 @@
-use glam::{IVec2, Vec2, Vec4};
+use glam::{Vec2, Vec4};
 
 use crate::{
     engine::storage::Handle,
@@ -48,7 +48,6 @@ impl WidgetBehavior for ImageDisplayWidget {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        _origin: IVec2,
         _delta_time_ms: i32,
         _window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,

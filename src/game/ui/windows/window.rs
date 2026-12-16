@@ -180,16 +180,19 @@ impl WindowCommon {
         self.geometries.render(self.rect.position, render_items);
     }
 
+    /// Queues widgets in z-order with coordinates relative to the window.
     pub fn render_widgets(
         &mut self,
         context: &mut WindowRenderContext,
         render_items: &mut WindowRenderItems,
     ) {
+        render_items.push_origin(self.rect.position);
         for handle in self.z_order.iter() {
             if let Some(widget) = self.widgets.get_mut(*handle) {
-                widget.render(self.rect.position, context, render_items);
+                widget.render(context, render_items);
             }
         }
+        render_items.pop_origin();
     }
 }
 

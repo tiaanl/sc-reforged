@@ -44,7 +44,6 @@ impl WidgetBehavior for TimeDisplayWidget {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        _origin: IVec2,
         _delta_time_ms: i32,
         window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,

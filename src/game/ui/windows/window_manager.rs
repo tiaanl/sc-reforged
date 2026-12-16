@@ -450,7 +450,6 @@ mod tests {
         fn render(
             &mut self,
             _widget: &mut WidgetCommon,
-            _origin: IVec2,
             _delta_time_ms: i32,
             _window_render_context: &mut WindowRenderContext<'_>,
             _window_render_items: &mut WindowRenderItems,
