@@ -89,7 +89,6 @@ pub trait WidgetBehavior: Any {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        delta_time_ms: i32,
         window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
     );
@@ -215,6 +214,6 @@ impl Widget {
         render_items: &mut WindowRenderItems,
     ) {
         self.behavior
-            .render(&mut self.common, 0, context, render_items)
+            .render(&mut self.common, context, render_items)
     }
 }

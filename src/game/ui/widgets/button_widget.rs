@@ -201,17 +201,12 @@ impl WidgetBehavior for ButtonWidgetBehavior {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        delta_time_ms: i32,
         window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
     ) {
         let Some(ref sprite) = self.sprite else {
-            self.text_button.render(
-                widget,
-                delta_time_ms,
-                window_render_context,
-                window_render_items,
-            );
+            self.text_button
+                .render(widget, window_render_context, window_render_items);
             return;
         };
 

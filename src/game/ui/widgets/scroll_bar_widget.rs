@@ -67,7 +67,6 @@ impl WidgetBehavior for ScrollBarWidgetBehavior {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        _delta_time_ms: i32,
         _window_render_context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
     ) {

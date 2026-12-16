@@ -335,7 +335,6 @@ impl WidgetBehavior for ListBoxWidget {
     fn render(
         &mut self,
         widget: &mut WidgetCommon,
-        _delta_time_ms: i32,
         context: &mut WindowRenderContext<'_>,
         window_render_items: &mut WindowRenderItems,
     ) {
