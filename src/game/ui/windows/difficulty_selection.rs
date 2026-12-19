@@ -19,7 +19,7 @@ use crate::{
     },
 };
 
-use super::window::{WindowCommon, WindowRenderContext};
+use super::window::WindowCommon;
 
 pub struct DifficultySelectionWindowBehavior;
 
@@ -28,34 +28,30 @@ impl DifficultySelectionWindowBehavior {
 }
 
 impl WindowBehavior for DifficultySelectionWindowBehavior {
-    fn render(
-        &mut self,
-        window: &mut WindowCommon,
-        context: &mut WindowRenderContext<'_>,
-        render_items: &mut WindowRenderItems,
-    ) {
+    fn render(&mut self, window: &mut WindowCommon, items: &mut WindowRenderItems) {
         let origin = window.rect.position;
 
-        let screen_size = context.window_renderer.ui_size().as_ivec2();
+        // let screen_size = context.window_renderer.ui_size().as_ivec2();
+        let screen_size = WindowManager::UI_SIZE;
 
         let fullscreen_rect = Rect::new(IVec2::ZERO, screen_size);
-        render_items.render_solid_rect(fullscreen_rect, u32_to_color(0x40000000));
+        items.render_solid_rect(fullscreen_rect, u32_to_color(0x40000000));
 
-        render_items.render_border(
+        items.render_border(
             Rect::new(origin - IVec2::ONE, window.rect.size),
             1,
             u32_to_color(0xff333333),
         );
-        render_items.render_solid_rect(window.rect, u32_to_color(0x80000000));
+        items.render_solid_rect(window.rect, u32_to_color(0x80000000));
 
-        render_items.render_text(
+        items.render_text(
             origin + IVec2::new(8, 12),
             b"Select Difficulty Level:",
             Font::FifteenPoint,
             Some(u32_to_color(0xff19cc19)),
         );
 
-        render_items.render_solid_rect(
+        items.render_solid_rect(
             Rect::new(
                 origin + IVec2::new(4, 30),
                 IVec2::new(Self::SIZE.x - 4 * 2, 1),
@@ -63,7 +59,7 @@ impl WindowBehavior for DifficultySelectionWindowBehavior {
             u32_to_color(0xff19cc19),
         );
 
-        window.render_widgets(context, render_items);
+        window.render_widgets(items);
     }
 }
 
@@ -78,7 +74,7 @@ pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
 
     // TODO: Highlight on hover flag on buttons.
 
-    let mut add_button = |rect: Rect, text: String, action: WindowManagerAction| {
+    let mut add_button = |rect: Rect, text: Vec<u8>, action: WindowManagerAction| {
         let button = Widget::new(
             rect,
             TextButtonBehavior {

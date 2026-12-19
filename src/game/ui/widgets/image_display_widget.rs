@@ -6,10 +6,7 @@ use crate::{
         assets::image::Image,
         globals,
         render::textures::Texture,
-        ui::{
-            render::window_renderer::WindowRenderItems, widgets::widget::WidgetBehavior,
-            windows::window::WindowRenderContext,
-        },
+        ui::{render::window_renderer::WindowRenderItems, widgets::widget::WidgetBehavior},
     },
 };
 
@@ -45,22 +42,11 @@ impl WidgetBehavior for ImageDisplayWidget {
         }
     }
 
-    fn render(
-        &mut self,
-        widget: &mut WidgetCommon,
-        _window_render_context: &mut WindowRenderContext<'_>,
-        window_render_items: &mut WindowRenderItems,
-    ) {
-        window_render_items.render_border(widget.rect, 1, Vec4::ONE);
+    fn render(&mut self, widget: &mut WidgetCommon, items: &mut WindowRenderItems) {
+        items.render_border(widget.rect, 1, Vec4::ONE);
 
         if let Some(texture) = self.texture {
-            window_render_items.render_textured_rect(
-                widget.rect,
-                texture,
-                Vec2::ZERO,
-                Vec2::ONE,
-                Vec4::ONE,
-            );
+            items.render_textured_rect(widget.rect, texture, Vec2::ZERO, Vec2::ONE, Vec4::ONE);
         }
     }
 }

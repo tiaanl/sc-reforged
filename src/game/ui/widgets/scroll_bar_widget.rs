@@ -9,7 +9,6 @@ use crate::{
             widget::{Widget, WidgetBehavior, WidgetCommon},
             widget_event::{WidgetContext, WidgetEvent},
         },
-        windows::window::WindowRenderContext,
     },
 };
 
@@ -64,14 +63,9 @@ impl WidgetBehavior for ScrollBarWidgetBehavior {
         }
     }
 
-    fn render(
-        &mut self,
-        widget: &mut WidgetCommon,
-        _window_render_context: &mut WindowRenderContext<'_>,
-        window_render_items: &mut WindowRenderItems,
-    ) {
+    fn render(&mut self, widget: &mut WidgetCommon, items: &mut WindowRenderItems) {
         let rect = widget.rect;
-        window_render_items.render_border(rect, 1, Vec4::ONE);
+        items.render_border(rect, 1, Vec4::ONE);
 
         // TODO: Draw the sprite thumb from the button advice.
         let thumb_height = THUMB_HEIGHT.min(rect.size.y);
@@ -80,6 +74,6 @@ impl WidgetBehavior for ScrollBarWidgetBehavior {
             rect.position + IVec2::new(0, (travel as f32 * self.fraction) as i32),
             IVec2::new(rect.size.x, thumb_height),
         );
-        window_render_items.render_solid_rect(thumb, Vec4::ONE);
+        items.render_solid_rect(thumb, Vec4::ONE);
     }
 }

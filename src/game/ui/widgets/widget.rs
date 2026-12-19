@@ -8,7 +8,6 @@ use crate::game::ui::{
     Rect, WidgetResult,
     render::window_renderer::WindowRenderItems,
     widgets::widget_event::{WidgetContext, WidgetEvent},
-    windows::window::WindowRenderContext,
 };
 
 pub trait WidgetBehavior: Any {
@@ -86,12 +85,7 @@ pub trait WidgetBehavior: Any {
     }
 
     /// Queues draw items using window-local coordinates.
-    fn render(
-        &mut self,
-        widget: &mut WidgetCommon,
-        window_render_context: &mut WindowRenderContext<'_>,
-        window_render_items: &mut WindowRenderItems,
-    );
+    fn render(&mut self, widget: &mut WidgetCommon, items: &mut WindowRenderItems);
 }
 
 pub struct WidgetCommon {
@@ -208,12 +202,7 @@ impl Widget {
     }
 
     /// Queues the widget's draw items within the window's origin scope.
-    pub fn render(
-        &mut self,
-        context: &mut WindowRenderContext,
-        render_items: &mut WindowRenderItems,
-    ) {
-        self.behavior
-            .render(&mut self.common, context, render_items)
+    pub fn render(&mut self, render_items: &mut WindowRenderItems) {
+        self.behavior.render(&mut self.common, render_items)
     }
 }

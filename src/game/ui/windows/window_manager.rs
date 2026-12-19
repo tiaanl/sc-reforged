@@ -18,8 +18,6 @@ use crate::{
     },
 };
 
-use super::window::WindowRenderContext;
-
 /// Resolution context for [`WindowBase::layout`]: the named values that `%foo`
 /// substitutions in window-base expressions look up.
 #[derive(Debug, Clone, Copy)]
@@ -366,14 +364,10 @@ impl WindowManager {
     ) {
         self.window_render_items_cache.clear();
 
-        let mut ctx = WindowRenderContext {
-            render_context,
-            window_renderer,
-        };
         // Render bottom-to-top so higher windows draw over lower ones.
         for handle in self.z_order.iter() {
             if let Some(window) = self.windows.get_mut(*handle) {
-                window.render(&mut ctx, &mut self.window_render_items_cache);
+                window.render(&mut self.window_render_items_cache);
             }
         }
 
@@ -405,7 +399,7 @@ mod tests {
             widget::{Widget, WidgetBehavior, WidgetCommon},
             widget_event::WidgetContext,
         },
-        windows::window::{DefaultWindowBehavior, WindowCommon, WindowRenderContext},
+        windows::window::{DefaultWindowBehavior, WindowCommon},
     };
 
     /// Mouse calls received by a [`RecordingBehavior`].
@@ -447,13 +441,7 @@ mod tests {
             self.0.borrow_mut().push(Call::Leave);
         }
 
-        fn render(
-            &mut self,
-            _widget: &mut WidgetCommon,
-            _window_render_context: &mut WindowRenderContext<'_>,
-            _window_render_items: &mut WindowRenderItems,
-        ) {
-        }
+        fn render(&mut self, _widget: &mut WidgetCommon, _items: &mut WindowRenderItems) {}
     }
 
     /// Creates a manager with one window holding a [`RecordingBehavior`] at

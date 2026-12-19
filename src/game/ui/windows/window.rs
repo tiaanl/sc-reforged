@@ -7,7 +7,6 @@ use winit::event::MouseButton;
 use crate::{
     engine::{
         assets::AssetError,
-        renderer::RenderContext,
         storage::{Handle, Storage},
     },
     game::{
@@ -18,7 +17,7 @@ use crate::{
             geometries::{Geometries, GeometryBase, GeometryTiled},
             render::{
                 ui_mesh_renderer::{UiMesh, UiVertex},
-                window_renderer::{WindowRenderItems, WindowRenderer},
+                window_renderer::WindowRenderItems,
             },
             u32_to_color,
             widgets::{
@@ -31,14 +30,6 @@ use crate::{
         },
     },
 };
-
-/// Resources passed to each window during the render phase. Carries enough to
-/// drive direct GPU work (e.g. world rendering into a gbuffer) in addition to
-/// emitting window render items.
-pub struct WindowRenderContext<'a> {
-    pub render_context: &'a mut RenderContext,
-    pub window_renderer: &'a WindowRenderer,
-}
 
 /// Maximum number of times queued widget events are drained in one dispatch.
 /// Delivering an event can queue more events; this stops widgets that keep
@@ -54,14 +45,9 @@ pub trait WindowBehavior {
     }
 
     /// Allows each [Window] to have its own render behavior.
-    fn render(
-        &mut self,
-        window: &mut WindowCommon,
-        context: &mut WindowRenderContext<'_>,
-        render_items: &mut WindowRenderItems,
-    ) {
-        window.render_geometries(render_items);
-        window.render_widgets(context, render_items);
+    fn render(&mut self, window: &mut WindowCommon, items: &mut WindowRenderItems) {
+        window.render_geometries(items);
+        window.render_widgets(items);
     }
 
     /// Handles an event that the widget `source` sent to this window, e.g.
@@ -84,14 +70,9 @@ pub trait WindowBehavior {
 pub struct DefaultWindowBehavior;
 
 impl WindowBehavior for DefaultWindowBehavior {
-    fn render(
-        &mut self,
-        window: &mut WindowCommon,
-        context: &mut WindowRenderContext<'_>,
-        render_items: &mut WindowRenderItems,
-    ) {
-        render_items.render_solid_rect(window.rect, u32_to_color(0xff4c4c4c));
-        window.render_widgets(context, render_items);
+    fn render(&mut self, window: &mut WindowCommon, items: &mut WindowRenderItems) {
+        items.render_solid_rect(window.rect, u32_to_color(0xff4c4c4c));
+        window.render_widgets(items);
     }
 }
 
@@ -181,18 +162,14 @@ impl WindowCommon {
     }
 
     /// Queues widgets in z-order with coordinates relative to the window.
-    pub fn render_widgets(
-        &mut self,
-        context: &mut WindowRenderContext,
-        render_items: &mut WindowRenderItems,
-    ) {
-        render_items.push_origin(self.rect.position);
+    pub fn render_widgets(&mut self, items: &mut WindowRenderItems) {
+        items.push_origin(self.rect.position);
         for handle in self.z_order.iter() {
             if let Some(widget) = self.widgets.get_mut(*handle) {
-                widget.render(context, render_items);
+                widget.render(items);
             }
         }
-        render_items.pop_origin();
+        items.pop_origin();
     }
 }
 
@@ -367,13 +344,8 @@ impl Window {
         }
     }
 
-    pub fn render(
-        &mut self,
-        context: &mut WindowRenderContext<'_>,
-        render_items: &mut WindowRenderItems,
-    ) {
-        self.behavior
-            .render(&mut self.common, context, render_items);
+    pub fn render(&mut self, items: &mut WindowRenderItems) {
+        self.behavior.render(&mut self.common, items);
     }
 
     /// Calls `f` with the widget `handle` and a [`WidgetContext`] for it, then

@@ -75,7 +75,11 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
         let button = Widget::new(
             rect,
             TextButtonBehavior {
-                text: help_def.confirmation_text_1.as_ref().unwrap().clone(),
+                text: help_def
+                    .confirmation_text_1
+                    .as_ref()
+                    .map(|t| t.as_bytes().to_vec())
+                    .unwrap_or_default(),
                 font: Font::TwelvePoint,
                 custom_color: Some(u32_to_color(0xff19ff19)),
                 ..Default::default()
@@ -92,7 +96,11 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
         let button = Widget::new(
             rect,
             TextButtonBehavior {
-                text: help_def.confirmation_text_2.as_ref().unwrap().clone(),
+                text: help_def
+                    .confirmation_text_2
+                    .as_ref()
+                    .map(|t| t.as_bytes().to_vec())
+                    .unwrap_or_default(),
                 font: Font::TwelvePoint,
                 custom_color: Some(u32_to_color(0xff19ff19)),
                 ..Default::default()

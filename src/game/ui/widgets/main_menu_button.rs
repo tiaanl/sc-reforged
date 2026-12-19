@@ -18,7 +18,7 @@ use crate::{
                 widget::{Widget, WidgetBehavior, WidgetCommon},
                 widget_event::WidgetContext,
             },
-            windows::{actions::WindowManagerAction, window::WindowRenderContext},
+            windows::actions::WindowManagerAction,
         },
     },
 };
@@ -133,12 +133,7 @@ impl WidgetBehavior for MainMenuButtonBehavior {
             .update(widget.hovered && !self.text_button.is_disabled, delta_time);
     }
 
-    fn render(
-        &mut self,
-        _widget: &mut WidgetCommon,
-        _window_render_context: &mut WindowRenderContext<'_>,
-        window_render_items: &mut WindowRenderItems,
-    ) {
+    fn render(&mut self, _widget: &mut WidgetCommon, items: &mut WindowRenderItems) {
         if self.text_button.is_disabled {
             return;
         }
@@ -150,7 +145,7 @@ impl WidgetBehavior for MainMenuButtonBehavior {
 
         // Keep layer anchors fixed so reversing hover never accumulates drift.
         self.shadow.render(
-            window_render_items,
+            items,
             shadow_position - self.shadow.rect.position.as_vec2(),
             shadow_alpha,
         );
@@ -159,13 +154,13 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         } else {
             &self.text
         }
-        .render(window_render_items, Vec2::ZERO, text_alpha);
+        .render(items, Vec2::ZERO, text_alpha);
         if is_pressed {
             &self.bullet_pressed
         } else {
             &self.bullet
         }
-        .render(window_render_items, Vec2::ZERO, 1.0 / 255.0);
+        .render(items, Vec2::ZERO, 1.0 / 255.0);
     }
 }
 

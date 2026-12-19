@@ -8,13 +8,12 @@ use crate::{
         config::{JpgShow, ObjImage, Objective},
         ui::{
             Rect, WidgetResult,
-            render::window_renderer::{Font, FontColor, WindowRenderItems, WindowRenderer},
+            render::window_renderer::{Font, FontColor, WindowRenderItems},
             u32_to_color,
             widgets::{
                 widget::{Widget, WidgetCommon},
                 widget_event::{WidgetContext, WidgetEvent},
             },
-            windows::window::WindowRenderContext,
         },
     },
 };
@@ -84,7 +83,7 @@ impl ListBoxItem {
         }
     }
 
-    fn desired_size(&self, window_renderer: &WindowRenderer) -> IVec2 {
+    fn desired_size(&self) -> IVec2 {
         let lines = match self.kind {
             ListBoxItemKind::Text { ref lines, .. }
             | ListBoxItemKind::Objective { ref lines, .. } => lines,
@@ -92,7 +91,7 @@ impl ListBoxItem {
 
         let width = lines
             .iter()
-            .map(|line| window_renderer.measure_text_width(line.as_bytes(), self.font()))
+            .map(|line| self.font().measure_text_width(line.as_bytes()))
             .max()
             .unwrap_or_default();
 
@@ -332,12 +331,7 @@ impl WidgetBehavior for ListBoxWidget {
         }
     }
 
-    fn render(
-        &mut self,
-        widget: &mut WidgetCommon,
-        context: &mut WindowRenderContext<'_>,
-        window_render_items: &mut WindowRenderItems,
-    ) {
+    fn render(&mut self, widget: &mut WidgetCommon, items: &mut WindowRenderItems) {
         let rect = widget.rect;
 
         // 1. Draw list-box chrome.
@@ -345,16 +339,12 @@ impl WidgetBehavior for ListBoxWidget {
             // Render_Panel_Pressed(x, y, width, height, g_interface_textures.m_window_motif_texture, 3, 0);
             // window_render_items.render_panel_pressed(rect);
         } else if self.draw_border {
-            window_render_items.render_border(
-                rect.offset(IVec2::NEG_ONE),
-                1,
-                u32_to_color(0xff263f99),
-            );
+            items.render_border(rect.offset(IVec2::NEG_ONE), 1, u32_to_color(0xff263f99));
         }
 
         // 2. Enable clipping for normal scrolling mode.
         if !self.snap_scroll_to_item_extent {
-            window_render_items.push_clip_rect(rect);
+            items.push_clip_rect(rect);
         }
 
         let mut item_offset = IVec2::ZERO;
@@ -362,7 +352,7 @@ impl WidgetBehavior for ListBoxWidget {
         let viewport_size = rect.size;
 
         for (index, item) in self.items.iter().enumerate() {
-            let mut item_size = item.desired_size(context.window_renderer);
+            let mut item_size = item.desired_size();
             if self.horizontal {
                 item_size.y = widget.rect.size.y;
             } else {
@@ -392,11 +382,7 @@ impl WidgetBehavior for ListBoxWidget {
                 let draw_position = rect.position + item_offset - scroll_offset;
 
                 let selected = self.selected_index() == Some(index);
-                item.render(
-                    Rect::new(draw_position, item_size),
-                    selected,
-                    window_render_items,
-                );
+                item.render(Rect::new(draw_position, item_size), selected, items);
             }
 
             if self.horizontal {
@@ -408,7 +394,7 @@ impl WidgetBehavior for ListBoxWidget {
 
         // Restore renderer state if we enabled clipping.
         if !self.snap_scroll_to_item_extent {
-            window_render_items.pop_clip_rect();
+            items.pop_clip_rect();
         }
     }
 }

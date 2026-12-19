@@ -16,10 +16,7 @@ use crate::{
                 widget::{Widget, WidgetBehavior},
                 widget_event::WidgetContext,
             },
-            windows::{
-                actions::WindowManagerAction, window::WindowRenderContext,
-                window_manager::WindowLayoutContext,
-            },
+            windows::{actions::WindowManagerAction, window_manager::WindowLayoutContext},
         },
     },
 };
@@ -147,7 +144,7 @@ pub fn create_button_widget(
 
     let behavior = ButtonWidgetBehavior {
         text_button: TextButtonBehavior {
-            text,
+            text: text.as_bytes().to_vec(),
             action: window_manager_action,
             ..Default::default()
         },
@@ -198,15 +195,9 @@ impl WidgetBehavior for ButtonWidgetBehavior {
         self.text_button.update(widget, delta_time)
     }
 
-    fn render(
-        &mut self,
-        widget: &mut WidgetCommon,
-        window_render_context: &mut WindowRenderContext<'_>,
-        window_render_items: &mut WindowRenderItems,
-    ) {
+    fn render(&mut self, widget: &mut WidgetCommon, items: &mut WindowRenderItems) {
         let Some(ref sprite) = self.sprite else {
-            self.text_button
-                .render(widget, window_render_context, window_render_items);
+            self.text_button.render(widget, items);
             return;
         };
 
@@ -229,6 +220,6 @@ impl WidgetBehavior for ButtonWidgetBehavior {
             return;
         };
 
-        window_render_items.render_sprite(widget.rect.position, sprite.sprite, frame_index, 1.0);
+        items.render_sprite(widget.rect.position, sprite.sprite, frame_index, 1.0);
     }
 }

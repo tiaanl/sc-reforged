@@ -20,7 +20,7 @@ use crate::{
     },
 };
 
-use super::window::{WindowCommon, WindowRenderContext};
+use super::window::WindowCommon;
 
 impl WindowBase {
     fn get_button_offset(&self, context: &WindowLayoutContext) -> IVec2 {
@@ -111,14 +111,9 @@ impl WindowBehavior for MainMenuBehavior {
         self.phase = (self.phase + f64::from(delta) * 0.4).rem_euclid(cycle);
     }
 
-    fn render(
-        &mut self,
-        window: &mut WindowCommon,
-        context: &mut WindowRenderContext<'_>,
-        render_items: &mut WindowRenderItems,
-    ) {
-        self.render_frames(window, render_items);
-        window.render_widgets(context, render_items);
+    fn render(&mut self, window: &mut WindowCommon, items: &mut WindowRenderItems) {
+        self.render_frames(window, items);
+        window.render_widgets(items);
     }
 }
 

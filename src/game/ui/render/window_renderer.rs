@@ -50,6 +50,66 @@ impl Font {
         }
     }
 
+    /// Measures the pixel width of a text string in the given font, matching
+    /// the original engine's `Calculate_Text_Width` logic.
+    pub fn measure_text_width(&self, text: &[u8]) -> i32 {
+        let Some(handle) = globals::sprites().get_handle_by_name(self.sprite_name()) else {
+            return 0;
+        };
+        let Some(font_sprite) = globals::sprites().get(handle) else {
+            return 0;
+        };
+
+        let letter_spacing = self.letter_spacing();
+        let mut width = 0;
+
+        for &byte in text {
+            if let Some(glyph) = font_sprite.frame(byte as usize) {
+                let glyph_width = glyph.bottom_right.x - glyph.top_left.x;
+                width += glyph_width + letter_spacing;
+            }
+
+            if byte == b' ' {
+                width += 4;
+            } else if byte == b'\t' {
+                width += 12;
+            }
+        }
+
+        width
+    }
+
+    /// Measures the pixel height of a text string in the given font, matching
+    /// the original engine's `Calculate_Text_Height` logic: only the first
+    /// non-space character is measured, and an empty or all-space string
+    /// measures 1.
+    pub fn measure_text_height(&self, text: &[u8]) -> i32 {
+        let Some(byte) = first_measured_char(text) else {
+            return 1;
+        };
+
+        let Some(handle) = globals::sprites().get_handle_by_name(self.sprite_name()) else {
+            return 0;
+        };
+        let Some(font_sprite) = globals::sprites().get(handle) else {
+            return 0;
+        };
+
+        font_sprite
+            .frame(byte as usize)
+            .map_or(0, |glyph| glyph.bottom_right.y - glyph.top_left.y)
+    }
+
+    pub fn measure_text_size(&self, text: &[u8]) -> IVec2 {
+        // TODO: Combine the code, which should be an optimization only
+        //       iterating over the chracters once.
+
+        IVec2::new(
+            self.measure_text_width(text),
+            self.measure_text_height(text),
+        )
+    }
+
     /// The font's default primary color (RGBA).
     #[inline]
     pub const fn primary_color(&self) -> Vec4 {
@@ -237,56 +297,6 @@ impl WindowRenderer {
     /// Returns the selected UI mode.
     pub fn ui_mode(&self) -> UiMode {
         self.ui_mode
-    }
-
-    /// Measures the pixel width of a text string in the given font, matching
-    /// the original engine's `Calculate_Text_Width` logic.
-    pub fn measure_text_width(&self, text: &[u8], font: Font) -> i32 {
-        let Some(handle) = globals::sprites().get_handle_by_name(font.sprite_name()) else {
-            return 0;
-        };
-        let Some(font_sprite) = globals::sprites().get(handle) else {
-            return 0;
-        };
-
-        let letter_spacing = font.letter_spacing();
-        let mut width = 0;
-
-        for &byte in text {
-            if let Some(glyph) = font_sprite.frame(byte as usize) {
-                let glyph_width = glyph.bottom_right.x - glyph.top_left.x;
-                width += glyph_width + letter_spacing;
-            }
-
-            if byte == b' ' {
-                width += 4;
-            } else if byte == b'\t' {
-                width += 12;
-            }
-        }
-
-        width
-    }
-
-    /// Measures the pixel height of a text string in the given font, matching
-    /// the original engine's `Calculate_Text_Height` logic: only the first
-    /// non-space character is measured, and an empty or all-space string
-    /// measures 1.
-    pub fn measure_text_height(&self, text: &[u8], font: Font) -> i32 {
-        let Some(byte) = first_measured_char(text) else {
-            return 1;
-        };
-
-        let Some(handle) = globals::sprites().get_handle_by_name(font.sprite_name()) else {
-            return 0;
-        };
-        let Some(font_sprite) = globals::sprites().get(handle) else {
-            return 0;
-        };
-
-        font_sprite
-            .frame(byte as usize)
-            .map_or(0, |glyph| glyph.bottom_right.y - glyph.top_left.y)
     }
 
     /// Resolves window render items into UI meshes and submits them for drawing.

@@ -1,9 +1,6 @@
-use glam::IVec2;
-
 use crate::game::ui::{
     render::window_renderer::{Font, FontColor, WindowRenderItems},
     widgets::widget::WidgetBehavior,
-    windows::window::WindowRenderContext,
 };
 
 use super::widget::WidgetCommon;
@@ -26,23 +23,10 @@ impl TextDisplayWidget {
 }
 
 impl WidgetBehavior for TextDisplayWidget {
-    fn render(
-        &mut self,
-        widget: &mut WidgetCommon,
-        window_render_context: &mut WindowRenderContext<'_>,
-        window_render_items: &mut WindowRenderItems,
-    ) {
-        let width = window_render_context
-            .window_renderer
-            .measure_text_width(&self.text, self.font);
-
-        let height = window_render_context
-            .window_renderer
-            .measure_text_height(&self.text, self.font);
-
-        let offset = (widget.rect.size - IVec2::new(width, height)) / 2;
+    fn render(&mut self, widget: &mut WidgetCommon, items: &mut WindowRenderItems) {
+        let offset = (widget.rect.size - self.font.measure_text_size(&self.text)) / 2;
 
         let pos = widget.rect.position + offset;
-        window_render_items.render_text(pos, self.text.as_slice(), self.font, self.color);
+        items.render_text(pos, self.text.as_slice(), self.font, self.color);
     }
 }
