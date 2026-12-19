@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::Arc};
 use crate::{
     engine::{assets::AssetError, storage::Handle},
     game::{
-        campaign::CampaignRef,
+        data::campaign::CampaignRef,
         globals,
         ui::{
             render::window_renderer::{Font, FontColor},

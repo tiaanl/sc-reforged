@@ -1,4 +1,4 @@
-use crate::game::campaign::Difficulty;
+use crate::game::data::campaign::Difficulty;
 
 #[derive(Clone)]
 pub enum WindowManagerAction {

@@ -11,8 +11,8 @@ use crate::{
         transform::Transform,
     },
     game::{
-        campaign::Campaign,
         config::{CharacterProfiles, Mtf, ObjectType, TerrainMapping, load_config},
+        data::campaign::Campaign,
         globals,
         render::world::WorldRenderSnapshot,
     },

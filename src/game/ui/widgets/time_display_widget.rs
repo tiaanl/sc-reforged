@@ -1,7 +1,7 @@
 use glam::IVec2;
 
 use crate::game::{
-    campaign::CampaignRef,
+    data::campaign::CampaignRef,
     ui::{
         render::window_renderer::{Font, FontColor, WindowRenderItems},
         widgets::widget::WidgetBehavior,

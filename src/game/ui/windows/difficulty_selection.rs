@@ -3,7 +3,7 @@ use glam::IVec2;
 use crate::{
     engine::assets::AssetError,
     game::{
-        campaign::Difficulty,
+        data::campaign::Difficulty,
         globals,
         ui::{
             Rect,

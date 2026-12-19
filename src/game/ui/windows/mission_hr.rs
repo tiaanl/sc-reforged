@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::{
     engine::assets::AssetError,
     game::{
-        campaign::CampaignRef,
+        data::campaign::CampaignRef,
         globals,
         ui::{
             render::window_renderer::{Font, FontColor},

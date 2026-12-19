@@ -10,8 +10,8 @@ use crate::{
     },
     game::{
         assets::config::campaign_def::CampaignDefs,
-        campaign::{Campaign, CampaignRef},
         config::load_config,
+        data::campaign::{Campaign, CampaignRef},
         globals,
         ui::{
             render::window_renderer::WindowRenderer,
