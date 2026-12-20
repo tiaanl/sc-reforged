@@ -57,19 +57,14 @@ pub fn new_mission_hr_window(
         context,
     ));
 
-    if let Some(rect) = window_base
-        .button_advice("r_team_funds")
-        .and_then(|advice| advice.resolve_rect(&window_base, context))
-    {
-        common.push_widget(Widget::new(
-            WidgetCommon::new(rect),
-            TextDisplayWidget::new(
-                format!("{}", data.team_manager.available_funds).as_bytes(),
-                Font::FifteenPoint,
-                FontColor::Primary,
-            ),
-        ));
-    }
+    common.push_widget(Widget::new(
+        WidgetCommon::new(window_base.resolve_button_advice_rect("r_team_funds", context)),
+        TextDisplayWidget::new(
+            format!("{}", data.team_manager.available_funds).as_bytes(),
+            Font::FifteenPoint,
+            FontColor::Primary,
+        ),
+    ));
 
     /*
       m_window_base->Get_Button_Advice(Hash_String("r_team_display"), &left, &top, &width, &height);
@@ -77,24 +72,18 @@ pub fn new_mission_hr_window(
       m_team->m_render_panel_background = false;
       m_team->Set_Selection_Changed_Callback(Team_Selection_Changed, this);
       Add_Child_Widget(m_team);
-
     */
 
-    if let Some(rect) = window_base
-        .button_advice("r_team_cost")
-        .and_then(|advice| advice.resolve_rect(&window_base, context))
-    {
-        common.push_widget(Widget::new(
-            WidgetCommon::new(rect),
-            TextDisplayWidget::new(
-                format!("{}", data.team_manager.team_cost).as_bytes(),
-                Font::FifteenPoint,
-                FontColor::Primary,
-            ),
-        ));
+    common.push_widget(Widget::new(
+        WidgetCommon::new(window_base.resolve_button_advice_rect("r_team_cost", context)),
+        TextDisplayWidget::new(
+            format!("{}", data.team_manager.team_cost).as_bytes(),
+            Font::FifteenPoint,
+            FontColor::Primary,
+        ),
+    ));
 
-        // TODO: If the team_cost == 0, hide the widget.
-    }
+    // TODO: If the team_cost == 0, hide the widget.
 
     /*
       m_window_base->Get_Button_Advice(Hash_String("r_roster_display"), &left, &top, &width, &height);

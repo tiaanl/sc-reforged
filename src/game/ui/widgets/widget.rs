@@ -7,7 +7,8 @@ use winit::event::MouseButton;
 use crate::game::{
     data::Data,
     ui::{
-        Rect, WidgetResult,
+        WidgetResult,
+        rect::Rect,
         render::window_renderer::WindowRenderItems,
         widgets::widget_event::{WidgetContext, WidgetEvent},
     },

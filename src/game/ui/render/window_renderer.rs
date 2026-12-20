@@ -9,7 +9,7 @@ use crate::{
         assets::sprites::Sprite3d,
         globals,
         render::textures::Texture,
-        ui::{Rect, u32_to_color},
+        ui::{rect::Rect, u32_to_color},
     },
 };
 

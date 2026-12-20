@@ -1,9 +1,18 @@
 use glam::IVec2;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Rect {
     pub position: IVec2,
     pub size: IVec2,
+}
+
+impl Default for Rect {
+    fn default() -> Self {
+        Self {
+            position: IVec2::ZERO,
+            size: IVec2::ONE,
+        }
+    }
 }
 
 impl Rect {

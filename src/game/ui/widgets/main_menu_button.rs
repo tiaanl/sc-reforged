@@ -9,7 +9,8 @@ use crate::{
         data::Data,
         globals,
         ui::{
-            Rect, WidgetResult,
+            WidgetResult,
+            rect::Rect,
             render::{
                 ui_mesh_renderer::{UiBlendMode, UiMesh},
                 window_renderer::WindowRenderItems,

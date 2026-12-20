@@ -9,7 +9,7 @@ use crate::{
         data::Data,
         globals,
         ui::{
-            Rect,
+            rect::Rect,
             render::window_renderer::WindowRenderItems,
             widgets::main_menu_button::{ButtonLayer, create_main_menu_button},
             windows::{

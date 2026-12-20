@@ -5,7 +5,7 @@ use crate::{
     engine::storage::Handle,
     game::{
         render::textures::Texture,
-        ui::{Rect, render::ui_mesh_renderer::UiMesh},
+        ui::{rect::Rect, render::ui_mesh_renderer::UiMesh},
     },
 };
 

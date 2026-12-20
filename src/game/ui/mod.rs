@@ -5,11 +5,9 @@ pub mod widgets;
 pub mod window_bases;
 pub mod windows;
 
-mod rect;
+pub mod rect;
 
 use glam::Vec4;
-
-pub use rect::Rect;
 
 /// Converts a Direct3D-style `0xAARRGGBB` color to normalized RGBA.
 #[inline]

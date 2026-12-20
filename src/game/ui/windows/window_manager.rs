@@ -394,7 +394,7 @@ mod tests {
 
     use super::*;
     use crate::game::ui::{
-        Rect,
+        rect::Rect,
         render::window_renderer::WindowRenderItems,
         widgets::{
             text_button::TextButtonBehavior,

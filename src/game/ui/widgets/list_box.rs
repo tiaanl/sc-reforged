@@ -7,7 +7,8 @@ use crate::{
     game::{
         config::{JpgShow, ObjImage, Objective},
         ui::{
-            Rect, WidgetResult,
+            WidgetResult,
+            rect::Rect,
             render::window_renderer::{Font, FontColor, WindowRenderItems},
             u32_to_color,
             widgets::{

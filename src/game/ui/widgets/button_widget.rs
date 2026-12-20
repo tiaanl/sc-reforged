@@ -10,7 +10,7 @@ use crate::{
         data::Data,
         globals,
         ui::{
-            Rect, WidgetResult,
+            WidgetResult,
             render::window_renderer::WindowRenderItems,
             widgets::{
                 text_button::TextButtonBehavior,
@@ -102,16 +102,14 @@ pub struct ButtonWidgetBehavior {
 /// is replaced with the sprite's frame size, or 64x32 without a sprite.
 pub fn create_button_widget(
     window_base: &WindowBase,
-    advice: &str,
+    advice_name: &str,
     window_manager_action: Option<WindowManagerAction>,
     // callback:
     context: &WindowLayoutContext,
 ) -> Widget {
-    let advice = window_base.button_advice(advice);
+    let advice = window_base.button_advice(advice_name);
 
-    let rect = advice
-        .and_then(|advice| advice.resolve_rect(window_base, context))
-        .unwrap_or(Rect::new(IVec2::splat(4), IVec2::ZERO));
+    let rect = window_base.resolve_button_advice_rect(advice_name, context);
 
     let advice_sprite = advice.and_then(|advice| advice.sprite.as_ref());
 

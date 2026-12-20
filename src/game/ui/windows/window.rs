@@ -14,8 +14,9 @@ use crate::{
         data::Data,
         globals,
         ui::{
-            Rect, WidgetResult,
+            WidgetResult,
             geometries::{Geometries, GeometryBase, GeometryTiled},
+            rect::Rect,
             render::{
                 ui_mesh_renderer::{UiMesh, UiVertex},
                 window_renderer::WindowRenderItems,

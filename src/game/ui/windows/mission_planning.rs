@@ -145,20 +145,16 @@ pub fn new_mission_planning_window(
     let mut common = WindowCommon::new(rect);
     common.set_window_base(Arc::clone(&window_base), context)?;
 
-    if let Some(rect) = window_base.resolve_button_advice("r_obj_title", context) {
-        common.push_widget(Widget::new(
-            rect,
-            TextDisplayWidget::new(
-                "Title",
-                Font::TwelvePoint,
-                FontColor::Custom(u32_to_color(0xff4c99ff)),
-            ),
-        ));
-    }
+    common.push_widget(Widget::new(
+        window_base.resolve_button_advice_rect("t_obj_title", context),
+        TextDisplayWidget::new(
+            "Title",
+            Font::TwelvePoint,
+            FontColor::Custom(u32_to_color(0xff4c99ff)),
+        ),
+    ));
 
-    let objective_list = if let Some(objective_list_rect) =
-        window_base.resolve_button_advice("r_obj_display", context)
-    {
+    let objective_list = {
         let mut behavior = ListBoxWidget::vertical();
 
         if let Some(ref campaign) = data.campaign {
@@ -171,14 +167,14 @@ pub fn new_mission_planning_window(
             );
         }
 
-        let handle = common.push_widget(Widget::new(objective_list_rect, behavior));
+        let handle = common.push_widget(Widget::new(
+            window_base.resolve_button_advice_rect("r_obj_display", context),
+            behavior,
+        ));
         // Select the first objective once the window starts processing
         // events, so its image is shown through the normal selection path.
         common.send_event(handle, WidgetEvent::SetListBoxSelection(Some(0)));
         Some(handle)
-    } else {
-        tracing::warn!("Button advice r_obj_display not found");
-        None
     };
 
     common.push_widget(create_button_widget(
@@ -216,30 +212,24 @@ pub fn new_mission_planning_window(
         context,
     ));
 
-    if let Some(button_advice) = window_base.button_advice("b_obj_scrl_bar")
-        && let Some(rect) = button_advice.resolve_rect(&window_base, context)
-    {
-        // TODO: Draw with the advice's sprite, like the original
-        // Sprite_Scroll_Bar_Widget.
-        let scroll_bar = common.push_widget(Widget::new(
-            rect,
-            ScrollBarWidgetBehavior::new(objective_list),
-        ));
+    // TODO: Draw with the advice's sprite, like the original
+    // Sprite_Scroll_Bar_Widget.
+    let scroll_bar = common.push_widget(Widget::new(
+        window_base.resolve_button_advice_rect("b_obj_scrl_bar", context),
+        ScrollBarWidgetBehavior::new(objective_list),
+    ));
 
-        // Link the list back so it can keep the scroll bar in sync.
-        if let Some(list) = objective_list
-            .and_then(|handle| common.widgets.get_mut(handle))
-            .and_then(|widget| widget.behavior_mut::<ListBoxWidget>())
-        {
-            list.scroll_bar_widget = Some(scroll_bar);
-        }
+    // Link the list back so it can keep the scroll bar in sync.
+    if let Some(list) = objective_list
+        .and_then(|handle| common.widgets.get_mut(handle))
+        .and_then(|widget| widget.behavior_mut::<ListBoxWidget>())
+    {
+        list.scroll_bar_widget = Some(scroll_bar);
     }
 
-    let start_time_widget = if let Some(advice) = window_base.button_advice("r_time_display")
-        && let Some(rect) = advice.resolve_rect(&window_base, context)
-    {
+    let start_time_widget = {
         let time_display = Widget::new(
-            rect,
+            window_base.resolve_button_advice_rect("r_time_display", context),
             TimeDisplayWidget {
                 time: GameTime::default(),
                 font: Font::FifteenPoint,
@@ -248,8 +238,6 @@ pub fn new_mission_planning_window(
             },
         );
         Some(common.push_widget(time_display))
-    } else {
-        None
     };
 
     let time_forward = common.push_widget(create_button_widget(
@@ -266,13 +254,11 @@ pub fn new_mission_planning_window(
         context,
     ));
 
-    let mut image = None;
-    if let Some(advice) = window_base.button_advice("r_main_display")
-        && let Some(rect) = advice.resolve_rect(&window_base, context)
-    {
-        let widget = Widget::new(rect, ImageDisplayWidget::default());
-        image = Some(common.push_widget(widget));
-    }
+    let widget = Widget::new(
+        window_base.resolve_button_advice_rect("r_main_display", context),
+        ImageDisplayWidget::default(),
+    );
+    let image = Some(common.push_widget(widget));
 
     Ok(Window::new(
         common,

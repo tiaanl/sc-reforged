@@ -1,9 +1,6 @@
 use glam::IVec2;
 
-use crate::game::{
-    config::parser::{ConfigLine, ConfigLines},
-    ui::Rect,
-};
+use crate::game::config::parser::{ConfigLine, ConfigLines};
 
 #[derive(Clone, Debug, Default)]
 pub struct JpgShow {

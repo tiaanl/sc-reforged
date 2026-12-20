@@ -5,7 +5,7 @@ use crate::{
     game::{
         config::help_window_defs::HelpDef,
         ui::{
-            Rect,
+            rect::Rect,
             render::window_renderer::Font,
             u32_to_color,
             widgets::{

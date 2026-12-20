@@ -12,7 +12,7 @@ use crate::{
         assets::image::{BlendMode, Image},
         globals,
         render::textures::Texture,
-        ui::Rect,
+        ui::rect::Rect,
     },
 };
 

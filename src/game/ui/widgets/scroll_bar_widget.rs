@@ -3,7 +3,7 @@ use glam::{IVec2, Vec4};
 use crate::{
     engine::storage::Handle,
     game::ui::{
-        Rect,
+        rect::Rect,
         render::window_renderer::WindowRenderItems,
         widgets::{
             widget::{Widget, WidgetBehavior, WidgetCommon},

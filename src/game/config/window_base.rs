@@ -5,7 +5,8 @@ use smallvec::SmallVec;
 use crate::game::{
     config::parser::{ConfigLine, ConfigLines, ConfigToken},
     ui::{
-        Rect, render::window_renderer::TiledGeometry, windows::window_manager::WindowLayoutContext,
+        rect::Rect, render::window_renderer::TiledGeometry,
+        windows::window_manager::WindowLayoutContext,
     },
 };
 
@@ -132,22 +133,6 @@ pub struct ButtonAdvice {
     pub sprite: Option<ButtonAdviceSprite>,
 }
 
-impl ButtonAdvice {
-    pub fn resolve_rect(
-        &self,
-        window_base: &WindowBase,
-        context: &WindowLayoutContext,
-    ) -> Option<Rect> {
-        let x = window_base.resolve(&self.x, context)?;
-        let y = window_base.resolve(&self.y, context)?;
-
-        let dx = window_base.resolve(&self.dx, context)?;
-        let dy = window_base.resolve(&self.dy, context)?;
-
-        Some(Rect::new(IVec2::new(x, y), IVec2::new(dx, dy)))
-    }
-}
-
 #[derive(Debug, Default)]
 pub struct GeometryVertex {
     pub x: Atom,
@@ -241,10 +226,18 @@ impl WindowBase {
         }
     }
 
-    pub fn resolve_button_advice(&self, name: &str, context: &WindowLayoutContext) -> Option<Rect> {
-        self.button_advices
-            .get(name)
-            .and_then(|advice| advice.resolve_rect(self, context))
+    pub fn resolve_button_advice_rect(&self, name: &str, context: &WindowLayoutContext) -> Rect {
+        self.button_advice(name)
+            .and_then(|button_advice| {
+                let x = self.resolve(&button_advice.x, context)?;
+                let y = self.resolve(&button_advice.y, context)?;
+
+                let dx = self.resolve(&button_advice.dx, context)?;
+                let dy = self.resolve(&button_advice.dy, context)?;
+
+                Some(Rect::new(IVec2::new(x, y), IVec2::new(dx, dy)))
+            })
+            .unwrap_or(Rect::new(IVec2::ZERO, IVec2::ONE))
     }
 
     pub fn resolve_ivar(&self, ivar: &IVar, context: &WindowLayoutContext) -> Option<i32> {

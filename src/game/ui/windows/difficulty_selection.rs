@@ -5,7 +5,7 @@ use crate::{
     game::{
         data::campaign::Difficulty,
         ui::{
-            Rect,
+            rect::Rect,
             render::window_renderer::{Font, WindowRenderItems},
             u32_to_color,
             widgets::{text_button::TextButtonBehavior, widget::Widget},
