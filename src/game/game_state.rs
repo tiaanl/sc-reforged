@@ -11,7 +11,10 @@ use crate::{
     game::{
         assets::config::campaign_def::CampaignDefs,
         config::load_config,
-        data::campaign::{Campaign, CampaignRef},
+        data::{
+            Data,
+            campaign::{Campaign, CampaignRef},
+        },
         ui::{
             render::window_renderer::WindowRenderer,
             windows::{
@@ -31,6 +34,9 @@ use crate::{
 
 /// The main state of the game.
 pub struct GameState {
+    /// Main data for the game.
+    data: Data,
+
     window_manager: WindowManager,
     window_renderer: WindowRenderer,
 
@@ -48,6 +54,8 @@ impl GameState {
     pub fn new(surface_desc: &SurfaceDesc) -> Result<Self, AssetError> {
         let campaign_defs = load_config(PathBuf::from("config").join("campaign_defs.txt"))?;
 
+        let data = Data::default();
+
         let mut window_manager = WindowManager::default();
         let window_renderer = WindowRenderer::new(surface_desc);
 
@@ -60,6 +68,8 @@ impl GameState {
         window_manager.push(main_menu_window);
 
         Ok(Self {
+            data,
+
             window_manager,
             window_renderer,
 
@@ -145,10 +155,7 @@ impl GameState {
                     WindowManagerAction::ShowMissionHr => {
                         let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
 
-                        match new_mission_hr_window(
-                            Rc::clone(self.campaign.as_ref().unwrap()),
-                            &context,
-                        ) {
+                        match new_mission_hr_window(&self.data, &context) {
                             Ok(window) => {
                                 self.window_manager.clear();
                                 self.window_manager.push(window);
@@ -184,7 +191,7 @@ impl GameState {
         if let Some(world_layer) = &mut self.world_layer {
             world_layer.update(delta_time);
         }
-        self.window_manager.update(delta_time);
+        self.window_manager.update(delta_time, &self.data);
     }
 
     pub fn render(&mut self, render_context: &mut RenderContext, render_target: &RenderTarget) {

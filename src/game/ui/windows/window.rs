@@ -11,6 +11,7 @@ use crate::{
     },
     game::{
         config::window_base as config,
+        data::Data,
         globals,
         ui::{
             Rect, WidgetResult,
@@ -38,10 +39,10 @@ const MAX_EVENT_PASSES: usize = 8;
 
 pub trait WindowBehavior {
     /// Allow each [Window] to have its own update behavior.
-    fn update(&mut self, window: &mut WindowCommon, delta: f32) {
+    fn update(&mut self, window: &mut WindowCommon, delta: f32, data: &Data) {
         let _ = window;
         let _ = delta;
-        window.update_widgets(delta);
+        window.update_widgets(delta, data);
     }
 
     /// Allows each [Window] to have its own render behavior.
@@ -151,9 +152,9 @@ impl WindowCommon {
         self.events.send_to_widget(target, event);
     }
 
-    pub fn update_widgets(&mut self, delta: f32) {
+    pub fn update_widgets(&mut self, delta: f32, data: &Data) {
         for (_, widget) in self.widgets.iter_mut() {
-            widget.update(delta);
+            widget.update(delta, data);
         }
     }
 
@@ -300,8 +301,8 @@ impl Window {
 
     /// Advances the window and delivers any widget events queued while doing
     /// so.
-    pub fn update(&mut self, delta: f32, context: &mut WindowManagerContext) {
-        self.behavior.update(&mut self.common, delta);
+    pub fn update(&mut self, delta: f32, data: &Data, context: &mut WindowManagerContext) {
+        self.behavior.update(&mut self.common, delta, data);
         self.dispatch_events(context);
     }
 

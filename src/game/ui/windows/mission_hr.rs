@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::{
     engine::assets::AssetError,
     game::{
-        data::{campaign::CampaignRef, data},
+        data::Data,
         globals,
         ui::{
             render::window_renderer::{Font, FontColor},
@@ -21,18 +21,14 @@ use crate::{
     },
 };
 
-pub struct MissionHrWindow {
-    campaign: CampaignRef,
-}
+pub struct MissionHrWindow;
 
 impl WindowBehavior for MissionHrWindow {}
 
 pub fn new_mission_hr_window(
-    campaign: CampaignRef,
+    data: &Data,
     context: &WindowLayoutContext,
 ) -> Result<Window, AssetError> {
-    let data = data();
-
     let window_base = globals::window_bases().get("mission_hr")?;
 
     let rect = window_base.resolve_layout_rect(context);
@@ -187,5 +183,5 @@ pub fn new_mission_hr_window(
       Populate_Roster();
     */
 
-    Ok(Window::new(common, MissionHrWindow { campaign }))
+    Ok(Window::new(common, MissionHrWindow))
 }

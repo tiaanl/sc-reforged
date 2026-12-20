@@ -8,12 +8,15 @@ use crate::{
         renderer::{RenderContext, RenderTarget},
         storage::{Handle, Storage},
     },
-    game::ui::{
-        WidgetResult,
-        render::window_renderer::{WindowRenderItems, WindowRenderer},
-        windows::{
-            actions::WindowManagerAction, window::Window,
-            window_manager_context::WindowManagerContext,
+    game::{
+        data::Data,
+        ui::{
+            WidgetResult,
+            render::window_renderer::{WindowRenderItems, WindowRenderer},
+            windows::{
+                actions::WindowManagerAction, window::Window,
+                window_manager_context::WindowManagerContext,
+            },
         },
     },
 };
@@ -349,11 +352,11 @@ impl WindowManager {
     }
 
     /// Updates hover and advances windows using elapsed seconds.
-    pub fn update(&mut self, delta_time: f32) {
+    pub fn update(&mut self, delta_time: f32, data: &Data) {
         self.update_hover();
         for handle in self.z_order.iter() {
             if let Some(window) = self.windows.get_mut(*handle) {
-                window.update(delta_time, &mut self.window_manager_context);
+                window.update(delta_time, data, &mut self.window_manager_context);
             }
         }
     }

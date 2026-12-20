@@ -6,6 +6,7 @@ use crate::{
     engine::assets::AssetError,
     game::{
         config::window_base::WindowBase,
+        data::Data,
         globals,
         ui::{
             Rect,
@@ -101,8 +102,9 @@ impl MainMenuBehavior {
 }
 
 impl WindowBehavior for MainMenuBehavior {
-    fn update(&mut self, window: &mut WindowCommon, delta: f32) {
-        window.update_widgets(delta);
+    fn update(&mut self, window: &mut WindowCommon, delta: f32, data: &Data) {
+        window.update_widgets(delta, data);
+
         if self.frames.len() < 2 {
             return;
         }

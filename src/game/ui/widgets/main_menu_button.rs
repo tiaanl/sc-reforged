@@ -6,6 +6,7 @@ use crate::{
     engine::storage::Handle,
     game::{
         assets::sprites::Sprite3d,
+        data::Data,
         globals,
         ui::{
             Rect, WidgetResult,
@@ -128,7 +129,7 @@ impl WidgetBehavior for MainMenuButtonBehavior {
         self.text_button.on_mouse_leave(widget)
     }
 
-    fn update(&mut self, widget: &mut WidgetCommon, delta_time: f32) {
+    fn update(&mut self, widget: &mut WidgetCommon, delta_time: f32, _data: &Data) {
         self.hover_animation
             .update(widget.hovered && !self.text_button.is_disabled, delta_time);
     }

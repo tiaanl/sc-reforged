@@ -4,10 +4,13 @@ use glam::IVec2;
 
 use winit::event::MouseButton;
 
-use crate::game::ui::{
-    Rect, WidgetResult,
-    render::window_renderer::WindowRenderItems,
-    widgets::widget_event::{WidgetContext, WidgetEvent},
+use crate::game::{
+    data::Data,
+    ui::{
+        Rect, WidgetResult,
+        render::window_renderer::WindowRenderItems,
+        widgets::widget_event::{WidgetContext, WidgetEvent},
+    },
 };
 
 pub trait WidgetBehavior: Any {
@@ -79,9 +82,10 @@ pub trait WidgetBehavior: Any {
         let _ = context;
     }
 
-    fn update(&mut self, widget: &mut WidgetCommon, delta_time: f32) {
+    fn update(&mut self, widget: &mut WidgetCommon, delta_time: f32, data: &Data) {
         let _ = widget;
         let _ = delta_time;
+        let _ = data;
     }
 
     /// Queues draw items using window-local coordinates.
@@ -197,8 +201,8 @@ impl Widget {
         self.behavior.on_event(&mut self.common, event, context)
     }
 
-    pub fn update(&mut self, delta: f32) {
-        self.behavior.update(&mut self.common, delta);
+    pub fn update(&mut self, delta: f32, data: &Data) {
+        self.behavior.update(&mut self.common, delta, data);
     }
 
     /// Queues the widget's draw items within the window's origin scope.
