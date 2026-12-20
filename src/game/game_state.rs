@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use glam::UVec2;
 
 use crate::{
@@ -9,12 +7,7 @@ use crate::{
         renderer::{RenderContext, RenderTarget, SurfaceDesc},
     },
     game::{
-        assets::config::campaign_def::CampaignDefs,
-        config::load_config,
-        data::{
-            Data,
-            campaign::{Campaign, Difficulty},
-        },
+        data::{Data, campaign::Difficulty},
         ui::{
             render::window_renderer::WindowRenderer,
             windows::{
@@ -41,8 +34,6 @@ pub struct GameState {
     window_manager: WindowManager,
     window_renderer: WindowRenderer,
 
-    campaign_defs: CampaignDefs,
-
     surface_size: UVec2,
     surface_format: wgpu::TextureFormat,
     world_layer: Option<WorldLayer>,
@@ -50,9 +41,7 @@ pub struct GameState {
 
 impl GameState {
     pub fn new(surface_desc: &SurfaceDesc) -> Result<Self, AssetError> {
-        let campaign_defs = load_config(PathBuf::from("config").join("campaign_defs.txt"))?;
-
-        let data = Data::default();
+        let data = Data::new()?;
 
         let mut window_manager = WindowManager::default();
         let window_renderer = WindowRenderer::new(surface_desc);
@@ -70,8 +59,6 @@ impl GameState {
 
             window_manager,
             window_renderer,
-
-            campaign_defs,
 
             surface_size: surface_desc.size,
             surface_format: surface_desc.format,
@@ -136,7 +123,8 @@ impl GameState {
 
     /// Opens planning once the campaign has its chosen difficulty.
     fn start_with_difficulty(&mut self, difficulty: Difficulty) -> Result<(), AssetError> {
-        self.next_campaign()?;
+        self.data.next_campaign()?;
+
         if let Some(campaign) = &mut self.data.campaign {
             campaign.difficulty = difficulty;
             self.show_mission_planning()?;
@@ -188,33 +176,8 @@ impl GameState {
             .render(render_context, render_target, &mut self.window_renderer);
     }
 
-    fn next_campaign(&mut self) -> Result<(), AssetError> {
-        let start = self.data.campaign_index.map(|index| index + 1).unwrap_or(0);
-
-        self.data.campaign_index = self
-            .campaign_defs
-            .campaign_defs
-            .iter()
-            .skip(start)
-            .position(|campaign_def| !campaign_def.exclude_from_campaign_tree);
-
-        let Some(campaign_def) = self
-            .data
-            .campaign_index
-            .and_then(|index| self.campaign_defs.campaign_defs.get(index))
-        else {
-            return Ok(());
-        };
-
-        self.data.campaign = Some(Campaign::new(campaign_def)?);
-
-        Ok(())
-    }
-
     fn start_campaign(&mut self, _name: &str) -> Result<(), AssetError> {
-        self.next_campaign()?;
-
-        // println!("index: {:?}", self.campaign_index);
+        self.data.next_campaign()?;
 
         /*
         tracing::info!("Starting campaign: {name}");
