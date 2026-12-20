@@ -55,24 +55,14 @@ impl Data {
         }
     }
 
+    /// Advances to the next playable campaign, keeping the current one if none remains.
     pub fn next_campaign(&mut self) -> Result<(), AssetError> {
-        let start = self.campaign_index.map(|index| index + 1).unwrap_or(0);
-
-        self.campaign_index = self
-            .campaign_defs
-            .campaign_defs
-            .iter()
-            .skip(start)
-            .position(|campaign_def| !campaign_def.exclude_from_campaign_tree);
-
-        let Some(campaign_def) = self
-            .campaign_index
-            .and_then(|index| self.campaign_defs.campaign_defs.get(index))
-        else {
+        let Some(index) = self.campaign_defs.next_campaign_index(self.campaign_index) else {
             return Ok(());
         };
 
-        self.campaign = Some(Campaign::new(campaign_def)?);
+        self.campaign = Some(Campaign::new(&self.campaign_defs.campaign_defs[index])?);
+        self.campaign_index = Some(index);
 
         Ok(())
     }

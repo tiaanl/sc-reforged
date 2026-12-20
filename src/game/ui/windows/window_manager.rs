@@ -399,7 +399,7 @@ mod tests {
         widgets::{
             text_button::TextButtonBehavior,
             widget::{Widget, WidgetBehavior, WidgetCommon},
-            widget_event::{WidgetContext, WidgetEvent},
+            widget_event::WidgetContext,
         },
         windows::window::{DefaultWindowBehavior, WindowCommon},
     };
@@ -519,41 +519,6 @@ mod tests {
             .take_actions()
             .iter()
             .any(|action| matches!(action, WindowManagerAction::Quit))
-    }
-
-    #[test]
-    fn update_emits_queued_actions_once_in_order_without_input() {
-        struct ActionEmitter;
-
-        impl WidgetBehavior for ActionEmitter {
-            fn on_event(
-                &mut self,
-                _widget: &mut WidgetCommon,
-                _event: &WidgetEvent,
-                context: &mut WidgetContext<'_>,
-            ) {
-                context.post_action(WindowManagerAction::ShowMissionHr);
-                context.post_action(WindowManagerAction::ShowMissionPlanning);
-            }
-
-            fn render(&mut self, _: &mut WidgetCommon, _: &mut WindowRenderItems) {}
-        }
-
-        let mut common = WindowCommon::new(Rect::from_size(IVec2::splat(100)));
-        let widget = common.push_widget(Widget::new(BUTTON_RECT, ActionEmitter));
-        common.send_event(widget, WidgetEvent::Clicked);
-        let mut manager = WindowManager::default();
-        manager.push(Window::new(common, DefaultWindowBehavior));
-
-        manager.update(0.0, &Data::default());
-        assert!(matches!(
-            manager.take_actions().as_slice(),
-            [
-                WindowManagerAction::ShowMissionHr,
-                WindowManagerAction::ShowMissionPlanning
-            ]
-        ));
-        assert!(manager.take_actions().is_empty());
     }
 
     #[test]

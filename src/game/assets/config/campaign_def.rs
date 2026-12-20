@@ -234,6 +234,19 @@ pub struct CampaignDefs {
     pub campaign_defs: Vec<CampaignDef>,
 }
 
+impl CampaignDefs {
+    /// Returns the next playable campaign's absolute index, starting at the
+    /// beginning of the definition list when there is no current campaign.
+    pub fn next_campaign_index(&self, current: Option<usize>) -> Option<usize> {
+        let start = current.map_or(0, |index| index.saturating_add(1));
+        self.campaign_defs
+            .iter()
+            .enumerate()
+            .skip(start)
+            .find_map(|(index, def)| (!def.exclude_from_campaign_tree).then_some(index))
+    }
+}
+
 impl From<ConfigLines> for CampaignDefs {
     fn from(value: ConfigLines) -> Self {
         let mut out = Self::default();
@@ -365,5 +378,30 @@ impl From<ConfigLines> for CampaignDefs {
         state.flush(&mut out);
 
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn campaign_progression_keeps_absolute_indices_across_excluded_entries() {
+        let defs = CampaignDefs {
+            campaign_defs: vec![
+                CampaignDef::default(),
+                CampaignDef {
+                    exclude_from_campaign_tree: true,
+                    ..Default::default()
+                },
+                CampaignDef::default(),
+                CampaignDef::default(),
+            ],
+        };
+
+        assert_eq!(defs.next_campaign_index(None), Some(0));
+        assert_eq!(defs.next_campaign_index(Some(0)), Some(2));
+        assert_eq!(defs.next_campaign_index(Some(2)), Some(3));
+        assert_eq!(defs.next_campaign_index(Some(3)), None);
     }
 }
