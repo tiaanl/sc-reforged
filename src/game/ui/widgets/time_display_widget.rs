@@ -1,7 +1,7 @@
 use glam::IVec2;
 
 use crate::game::{
-    data::campaign::CampaignRef,
+    data::campaign::GameTime,
     ui::{
         render::window_renderer::{Font, FontColor, WindowRenderItems},
         widgets::widget::WidgetBehavior,
@@ -16,7 +16,7 @@ pub enum TimeDisplayAlignment {
 }
 
 pub struct TimeDisplayWidget {
-    pub campaign: CampaignRef,
+    pub time: GameTime,
     pub font: Font,
     pub alignment: TimeDisplayAlignment,
     pub show_seconds: bool,
@@ -24,15 +24,12 @@ pub struct TimeDisplayWidget {
 
 impl TimeDisplayWidget {
     fn format_time(&self) -> Vec<u8> {
-        let game_time = &self.campaign.borrow().starting_time;
+        let time = &self.time;
 
         let s = if self.show_seconds {
-            format!(
-                "{:02}:{:02}:{:02}",
-                game_time.hours, game_time.minutes, game_time.seconds
-            )
+            format!("{:02}:{:02}:{:02}", time.hours, time.minutes, time.seconds)
         } else {
-            format!("{:02}:{:02}", game_time.hours, game_time.minutes)
+            format!("{:02}:{:02}", time.hours, time.minutes)
         };
 
         s.as_bytes().to_vec()

@@ -38,6 +38,8 @@ impl WidgetBehavior for ImageDisplayWidget {
             self.image = *image;
             if let Some(image) = self.image {
                 self.change_image(image)
+            } else {
+                self.texture = None;
             }
         }
     }

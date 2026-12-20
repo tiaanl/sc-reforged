@@ -1,4 +1,4 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
 use glam::UVec2;
 
@@ -11,10 +11,7 @@ use crate::{
     game::{
         assets::config::campaign_def::CampaignDefs,
         config::load_config,
-        data::{
-            Data,
-            campaign::{Campaign, CampaignRef},
-        },
+        data::{Data, campaign::Campaign},
         ui::{
             render::window_renderer::WindowRenderer,
             windows::{
@@ -41,9 +38,6 @@ pub struct GameState {
     window_renderer: WindowRenderer,
 
     campaign_defs: CampaignDefs,
-
-    campaign_index: Option<usize>,
-    campaign: Option<CampaignRef>,
 
     surface_size: UVec2,
     surface_format: wgpu::TextureFormat,
@@ -74,8 +68,6 @@ impl GameState {
             window_renderer,
 
             campaign_defs,
-            campaign_index: None,
-            campaign: None,
 
             surface_size: surface_desc.size,
             surface_format: surface_desc.format,
@@ -105,12 +97,12 @@ impl GameState {
             tries -= 1;
             for action in actions.drain(..) {
                 match action {
+                    WindowManagerAction::DataAction(action) => self.data.action(action),
                     WindowManagerAction::Quit => tracing::info!("Quit game!"),
                     WindowManagerAction::StartWithDifficulty(difficulty) => {
                         match self.next_campaign() {
                             Ok(_) => {
-                                if let Some(ref campaign) = self.campaign {
-                                    let mut campaign = campaign.borrow_mut();
+                                if let Some(ref mut campaign) = self.data.campaign {
                                     campaign.difficulty = difficulty;
                                     self.window_manager
                                         .post_action(WindowManagerAction::ShowMissionPlanning);
@@ -140,9 +132,7 @@ impl GameState {
                     WindowManagerAction::ShowMissionPlanning => {
                         let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
 
-                        let campaign = Rc::clone(self.campaign.as_ref().unwrap());
-
-                        match new_mission_planning_window(campaign, &context) {
+                        match new_mission_planning_window(&self.data, &context) {
                             Ok(window) => {
                                 self.window_manager.clear();
                                 self.window_manager.push(window);
@@ -206,9 +196,9 @@ impl GameState {
     }
 
     fn next_campaign(&mut self) -> Result<(), AssetError> {
-        let start = self.campaign_index.map(|index| index + 1).unwrap_or(0);
+        let start = self.data.campaign_index.map(|index| index + 1).unwrap_or(0);
 
-        self.campaign_index = self
+        self.data.campaign_index = self
             .campaign_defs
             .campaign_defs
             .iter()
@@ -216,15 +206,14 @@ impl GameState {
             .position(|campaign_def| !campaign_def.exclude_from_campaign_tree);
 
         let Some(campaign_def) = self
+            .data
             .campaign_index
             .and_then(|index| self.campaign_defs.campaign_defs.get(index))
         else {
             return Ok(());
         };
 
-        let campaign = Campaign::new(campaign_def)?;
-
-        self.campaign = Some(Rc::new(RefCell::new(campaign)));
+        self.data.campaign = Some(Campaign::new(campaign_def)?);
 
         Ok(())
     }

@@ -11,11 +11,34 @@ use crate::{
     },
 };
 
-#[derive(Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct GameTime {
     pub hours: i32,
     pub minutes: i32,
     pub seconds: i32,
+}
+
+impl GameTime {
+    pub fn adjust(&mut self, delta: i32) {
+        self.seconds += delta;
+        while self.seconds >= 60 {
+            self.seconds -= 60;
+            self.minutes += 1;
+        }
+        while self.seconds < 0 {
+            self.seconds += 60;
+            self.minutes -= 1;
+        }
+        while self.minutes >= 60 {
+            self.minutes -= 60;
+            self.hours += 1;
+        }
+        while self.minutes < 0 {
+            self.minutes += 60;
+            self.hours -= 1;
+        }
+        self.hours = self.hours.rem_euclid(24);
+    }
 }
 
 #[derive(Clone, Default)]
@@ -78,8 +101,6 @@ pub struct SkyTexture {
     pub world_to_tvert_scalar: f32,
     pub world_to_tverts_sc_trans: f32,
 }
-
-pub type CampaignRef = std::rc::Rc<std::cell::RefCell<Campaign>>;
 
 #[derive(Default)]
 pub struct Campaign {

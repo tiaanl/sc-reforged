@@ -1,4 +1,4 @@
-use crate::game::ui::windows::actions::WindowManagerAction;
+use crate::game::{data::data_action::DataAction, ui::windows::actions::WindowManagerAction};
 
 #[derive(Default)]
 pub struct WindowManagerContext {
@@ -12,7 +12,11 @@ impl WindowManagerContext {
         std::mem::take(&mut self.actions)
     }
 
+    pub fn post_data_action(&mut self, action: DataAction) {
+        self.post_action(WindowManagerAction::DataAction(action))
+    }
+
     pub fn post_action(&mut self, action: WindowManagerAction) {
-        self.actions.push(action);
+        self.actions.push(action)
     }
 }

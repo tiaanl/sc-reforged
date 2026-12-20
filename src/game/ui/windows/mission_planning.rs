@@ -3,7 +3,8 @@ use std::{path::PathBuf, sync::Arc};
 use crate::{
     engine::{assets::AssetError, storage::Handle},
     game::{
-        data::campaign::CampaignRef,
+        config::JpgShow,
+        data::{Data, campaign::GameTime, data_action::DataAction},
         globals,
         ui::{
             render::window_renderer::{Font, FontColor},
@@ -11,7 +12,7 @@ use crate::{
             widgets::{
                 button_widget::create_button_widget,
                 image_display_widget::ImageDisplayWidget,
-                list_box::{ListBoxItem, ListBoxWidget},
+                list_box::{ListBoxItem, ListBoxItemKind, ListBoxWidget},
                 scroll_bar_widget::ScrollBarWidgetBehavior,
                 text_display_widget::TextDisplayWidget,
                 time_display_widget::{TimeDisplayAlignment, TimeDisplayWidget},
@@ -30,14 +31,17 @@ use crate::{
 use super::window_manager_context::WindowManagerContext;
 
 pub struct MissionPlanningBehavior {
-    /// Name of the campaign being planned; selects the folder that objective
-    /// images are loaded from.
-    campaign: CampaignRef,
     /// List of objectives, one row per entry in `planning_objectives`.
     objective_list: Option<Handle<Widget>>,
+
+    /// The path where objective images are stored for the active campaign.
+    objective_image_path: PathBuf,
+
     /// Main display that shows the selected objective's image.
     image: Option<Handle<Widget>>,
 
+    /// Time display widget with the campaign start time.
+    start_time_widget: Option<Handle<Widget>>,
     /// Handle to the time forward button.
     time_forward: Handle<Widget>,
     /// Handle to the time back button.
@@ -52,18 +56,30 @@ impl MissionPlanningBehavior {
             return;
         };
 
-        let objectives = &self.campaign.borrow().objectives;
-        let Some(objective) = objectives.get(index) else {
+        let Some(item) = self
+            .objective_list
+            .and_then(|handle| window.widgets.get(handle))
+            .and_then(|widget| widget.behavior::<ListBoxWidget>())
+            .and_then(|list| list.item(index))
+        else {
             return;
         };
 
-        let jpg_name = &objective.jpg_show.name;
+        let ListBoxItemKind::Objective {
+            jpg_show: JpgShow {
+                name: ref jpg_name, ..
+            },
+            ..
+        } = item.kind
+        else {
+            return;
+        };
+
         let image = if jpg_name.is_empty() {
             None
         } else {
-            let path = PathBuf::from("textures")
-                .join("campaign_specific")
-                .join(&self.campaign.borrow().base_name)
+            let path = self
+                .objective_image_path
                 .join(jpg_name)
                 .with_extension("jpg");
             match globals::images().load(&path) {
@@ -77,29 +93,27 @@ impl MissionPlanningBehavior {
 
         window.send_event(image_widget, WidgetEvent::ChangeImage(image));
     }
-
-    fn adjust_time(&self, amount: i32) {
-        let time = &mut self.campaign.borrow_mut().starting_time;
-
-        time.minutes += amount;
-        while time.minutes > 59 {
-            time.hours += 1;
-            time.minutes -= 60;
-        }
-        while time.minutes < 0 {
-            time.hours -= 1;
-            time.minutes += 60;
-        }
-    }
 }
 
 impl WindowBehavior for MissionPlanningBehavior {
+    fn update(&mut self, window: &mut WindowCommon, delta: f32, data: &Data) {
+        window.update_widgets(delta, data);
+
+        if let Some(start_time_widget) = self.start_time_widget
+            && let Some(start_time) = window.widgets.get_mut(start_time_widget)
+            && let Some(campaign) = data.campaign.as_ref()
+            && let Some(time_display) = start_time.behavior_mut::<TimeDisplayWidget>()
+        {
+            time_display.time = campaign.starting_time;
+        }
+    }
+
     fn on_widget_event(
         &mut self,
         window: &mut WindowCommon,
         source: Handle<Widget>,
         event: &WidgetEvent,
-        _context: &mut WindowManagerContext,
+        context: &mut WindowManagerContext,
     ) {
         match event {
             WidgetEvent::ListBoxSelectionChanged(Some(index))
@@ -109,9 +123,9 @@ impl WindowBehavior for MissionPlanningBehavior {
             }
             WidgetEvent::Clicked => {
                 if source == self.time_forward {
-                    self.adjust_time(1)
+                    context.post_data_action(DataAction::AdjustCampaignStartTime(60));
                 } else if source == self.time_back {
-                    self.adjust_time(-1)
+                    context.post_data_action(DataAction::AdjustCampaignStartTime(-60));
                 }
             }
             _ => (),
@@ -121,7 +135,7 @@ impl WindowBehavior for MissionPlanningBehavior {
 
 /// Loads the campaign objectives and builds the mission-planning window.
 pub fn new_mission_planning_window(
-    campaign: CampaignRef,
+    data: &Data,
     context: &WindowLayoutContext,
 ) -> Result<Window, AssetError> {
     let window_base = globals::window_bases().get("mission_planning")?;
@@ -147,8 +161,15 @@ pub fn new_mission_planning_window(
     {
         let mut behavior = ListBoxWidget::vertical();
 
-        let objectives = &campaign.borrow().objectives;
-        behavior.set_items(objectives.iter().map(ListBoxItem::objective).collect());
+        if let Some(ref campaign) = data.campaign {
+            behavior.set_items(
+                campaign
+                    .objectives
+                    .iter()
+                    .map(ListBoxItem::objective)
+                    .collect(),
+            );
+        }
 
         let handle = common.push_widget(Widget::new(objective_list_rect, behavior));
         // Select the first objective once the window starts processing
@@ -214,20 +235,22 @@ pub fn new_mission_planning_window(
         }
     }
 
-    if let Some(advice) = window_base.button_advice("r_time_display")
+    let start_time_widget = if let Some(advice) = window_base.button_advice("r_time_display")
         && let Some(rect) = advice.resolve_rect(&window_base, context)
     {
         let time_display = Widget::new(
             rect,
             TimeDisplayWidget {
-                campaign: campaign.clone(),
+                time: GameTime::default(),
                 font: Font::FifteenPoint,
                 alignment: TimeDisplayAlignment::Center,
                 show_seconds: false,
             },
         );
-        common.push_widget(time_display);
-    }
+        Some(common.push_widget(time_display))
+    } else {
+        None
+    };
 
     let time_forward = common.push_widget(create_button_widget(
         &window_base,
@@ -254,9 +277,15 @@ pub fn new_mission_planning_window(
     Ok(Window::new(
         common,
         MissionPlanningBehavior {
-            campaign,
             objective_list,
+            objective_image_path: PathBuf::from("textures").join("campaign_specific").join(
+                match data.campaign {
+                    Some(ref campaign) => &campaign.base_name,
+                    None => "",
+                },
+            ),
             image,
+            start_time_widget,
             time_forward,
             time_back,
         },

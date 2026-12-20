@@ -1,7 +1,9 @@
-use crate::game::data::campaign::Difficulty;
+use crate::game::data::{campaign::Difficulty, data_action::DataAction};
 
 #[derive(Clone)]
 pub enum WindowManagerAction {
+    DataAction(DataAction),
+
     Quit,
 
     StartWithDifficulty(Difficulty),
