@@ -11,7 +11,10 @@ use crate::{
     game::{
         assets::config::campaign_def::CampaignDefs,
         config::load_config,
-        data::{Data, campaign::Campaign},
+        data::{
+            Data,
+            campaign::{Campaign, Difficulty},
+        },
         ui::{
             render::window_renderer::WindowRenderer,
             windows::{
@@ -22,6 +25,7 @@ use crate::{
                 mission_equip::new_mission_equip_window,
                 mission_hr::new_mission_hr_window,
                 mission_planning::new_mission_planning_window,
+                window::Window,
                 window_manager::{WindowLayoutContext, WindowManager},
             },
         },
@@ -88,100 +92,89 @@ impl GameState {
     pub fn input(&mut self, event: &InputEvent) {
         let ui_consumed = self.window_manager.input(event);
 
-        let mut tries = 5;
-        loop {
-            let mut actions = self.window_manager.take_actions();
-            if tries == 0 || actions.is_empty() {
-                break;
-            }
-            tries -= 1;
-            for action in actions.drain(..) {
-                match action {
-                    WindowManagerAction::DataAction(action) => self.data.action(action),
-                    WindowManagerAction::Quit => tracing::info!("Quit game!"),
-                    WindowManagerAction::StartWithDifficulty(difficulty) => {
-                        match self.next_campaign() {
-                            Ok(_) => {
-                                if let Some(ref mut campaign) = self.data.campaign {
-                                    campaign.difficulty = difficulty;
-                                    self.window_manager
-                                        .post_action(WindowManagerAction::ShowMissionPlanning);
-                                }
-                            }
-                            Err(err) => {
-                                tracing::warn!("Could not start campaign with difficulty. {err}");
-                            }
-                        }
-                    }
-                    WindowManagerAction::StartCampaign(name) => match self.start_campaign(&name) {
-                        Ok(_) => {}
-                        Err(err) => {
-                            tracing::error!("Could not start campaign {name} - {err}");
-                        }
-                    },
-                    WindowManagerAction::ShowDifficultySelectionWindow => {
-                        match new_difficulty_selection_window() {
-                            Ok(window) => self.window_manager.push(window),
-                            Err(err) => {
-                                tracing::error!(
-                                    "Could not show difficulty selection window. {err}"
-                                );
-                            }
-                        }
-                    }
-                    WindowManagerAction::ShowMissionPlanning => {
-                        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
-
-                        match new_mission_planning_window(&self.data, &context) {
-                            Ok(window) => {
-                                self.window_manager.clear();
-                                self.window_manager.push(window);
-                            }
-                            Err(err) => {
-                                tracing::error!("Could not show mission planning window. {err}");
-                            }
-                        }
-                    }
-                    WindowManagerAction::ShowMissionHr => {
-                        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
-
-                        match new_mission_hr_window(&self.data, &context) {
-                            Ok(window) => {
-                                self.window_manager.clear();
-                                self.window_manager.push(window);
-                            }
-                            Err(err) => {
-                                tracing::error!("Could not show mission hr window. {err}");
-                            }
-                        }
-                    }
-                    WindowManagerAction::ShowMissionEquip => {
-                        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
-
-                        match new_mission_equip_window(&context) {
-                            Ok(window) => {
-                                self.window_manager.clear();
-                                self.window_manager.push(window);
-                            }
-                            Err(err) => {
-                                tracing::error!("Could not show mission equip window. {err}");
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        self.process_ui_actions();
 
         if !ui_consumed && let Some(world_layer) = &mut self.world_layer {
             world_layer.input(event);
         }
     }
 
+    /// Advances the world and UI, then applies actions emitted during the update.
     pub fn update(&mut self, delta_time: f32) {
         if let Some(world_layer) = &mut self.world_layer {
             world_layer.update(delta_time);
         }
         self.window_manager.update(delta_time, &self.data);
+        self.process_ui_actions();
+    }
+
+    /// Applies one batch in emission order, even if an earlier action fails.
+    fn process_ui_actions(&mut self) {
+        for action in self.window_manager.take_actions() {
+            if let Err(err) = self.handle_ui_action(action) {
+                tracing::error!("Failed to process UI action: {err}");
+            }
+        }
+    }
+
+    /// Applies a UI request directly so the game never queues its own follow-up actions.
+    fn handle_ui_action(&mut self, action: WindowManagerAction) -> Result<(), AssetError> {
+        use WindowManagerAction::*;
+
+        match action {
+            DataAction(action) => self.data.action(action),
+            Quit => tracing::info!("Quit game!"),
+            StartWithDifficulty(difficulty) => self.start_with_difficulty(difficulty)?,
+            StartCampaign(name) => self.start_campaign(&name)?,
+            ShowDifficultySelectionWindow => self.show_difficulty_selection()?,
+            ShowMissionPlanning => self.show_mission_planning()?,
+            ShowMissionHr => self.show_mission_hr()?,
+            ShowMissionEquip => self.show_mission_equip()?,
+        }
+        Ok(())
+    }
+
+    /// Opens planning once the campaign has its chosen difficulty.
+    fn start_with_difficulty(&mut self, difficulty: Difficulty) -> Result<(), AssetError> {
+        self.next_campaign()?;
+        if let Some(campaign) = &mut self.data.campaign {
+            campaign.difficulty = difficulty;
+            self.show_mission_planning()?;
+        }
+        Ok(())
+    }
+
+    /// Opens the difficulty dialog above the current screen.
+    fn show_difficulty_selection(&mut self) -> Result<(), AssetError> {
+        self.window_manager.push(new_difficulty_selection_window()?);
+        Ok(())
+    }
+
+    /// Replaces the current stack only after the new screen has loaded.
+    fn replace_screen(&mut self, window: Window) {
+        self.window_manager.clear();
+        self.window_manager.push(window);
+    }
+
+    /// Shows the active campaign's objectives and start time.
+    fn show_mission_planning(&mut self) -> Result<(), AssetError> {
+        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+        self.replace_screen(new_mission_planning_window(&self.data, &context)?);
+        Ok(())
+    }
+
+    /// Opens the team management screen.
+    fn show_mission_hr(&mut self) -> Result<(), AssetError> {
+        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+        self.replace_screen(new_mission_hr_window(&self.data, &context)?);
+        Ok(())
+    }
+
+    /// Opens the equipment screen.
+    fn show_mission_equip(&mut self) -> Result<(), AssetError> {
+        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+        self.replace_screen(new_mission_equip_window(&context)?);
+        Ok(())
     }
 
     pub fn render(&mut self, render_context: &mut RenderContext, render_target: &RenderTarget) {
