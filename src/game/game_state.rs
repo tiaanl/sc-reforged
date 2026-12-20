@@ -12,13 +12,12 @@ use crate::{
         assets::config::campaign_def::CampaignDefs,
         config::load_config,
         data::campaign::{Campaign, CampaignRef},
-        globals,
         ui::{
             render::window_renderer::WindowRenderer,
             windows::{
                 actions::WindowManagerAction,
                 bottombar::new_bottombar_window,
-                difficulty_selection::show_difficulty_selection_window,
+                difficulty_selection::new_difficulty_selection_window,
                 main_menu::new_main_menu_window,
                 mission_equip::new_mission_equip_window,
                 mission_hr::new_mission_hr_window,
@@ -32,6 +31,9 @@ use crate::{
 
 /// The main state of the game.
 pub struct GameState {
+    window_manager: WindowManager,
+    window_renderer: WindowRenderer,
+
     campaign_defs: CampaignDefs,
 
     campaign_index: Option<usize>,
@@ -40,13 +42,13 @@ pub struct GameState {
     surface_size: UVec2,
     surface_format: wgpu::TextureFormat,
     world_layer: Option<WorldLayer>,
-    window_renderer: WindowRenderer,
 }
 
 impl GameState {
     pub fn new(surface_desc: &SurfaceDesc) -> Result<Self, AssetError> {
         let campaign_defs = load_config(PathBuf::from("config").join("campaign_defs.txt"))?;
 
+        let mut window_manager = WindowManager::default();
         let window_renderer = WindowRenderer::new(surface_desc);
 
         let context = WindowLayoutContext {
@@ -55,16 +57,19 @@ impl GameState {
         };
 
         let main_menu_window = new_main_menu_window(&context)?;
-        globals::window_manager().push(main_menu_window);
+        window_manager.push(main_menu_window);
 
         Ok(Self {
+            window_manager,
+            window_renderer,
+
             campaign_defs,
             campaign_index: None,
             campaign: None,
+
             surface_size: surface_desc.size,
             surface_format: surface_desc.format,
             world_layer: None,
-            window_renderer,
         })
     }
 
@@ -74,16 +79,16 @@ impl GameState {
         if let Some(world_layer) = &mut self.world_layer {
             world_layer.resize(size);
         }
-        globals::window_manager().resize(size, &mut self.window_renderer);
+        self.window_manager.resize(size, &mut self.window_renderer);
     }
 
     /// Dispatches input to the UI and forwards unconsumed events to the world.
     pub fn input(&mut self, event: &InputEvent) {
-        let ui_consumed = globals::window_manager().input(event);
+        let ui_consumed = self.window_manager.input(event);
 
         let mut tries = 5;
         loop {
-            let mut actions = globals::window_manager().take_actions();
+            let mut actions = self.window_manager.take_actions();
             if tries == 0 || actions.is_empty() {
                 break;
             }
@@ -97,7 +102,7 @@ impl GameState {
                                 if let Some(ref campaign) = self.campaign {
                                     let mut campaign = campaign.borrow_mut();
                                     campaign.difficulty = difficulty;
-                                    globals::window_manager()
+                                    self.window_manager
                                         .post_action(WindowManagerAction::ShowMissionPlanning);
                                 }
                             }
@@ -113,8 +118,8 @@ impl GameState {
                         }
                     },
                     WindowManagerAction::ShowDifficultySelectionWindow => {
-                        match show_difficulty_selection_window() {
-                            Ok(_) => {}
+                        match new_difficulty_selection_window() {
+                            Ok(window) => self.window_manager.push(window),
                             Err(err) => {
                                 tracing::error!(
                                     "Could not show difficulty selection window. {err}"
@@ -129,8 +134,8 @@ impl GameState {
 
                         match new_mission_planning_window(campaign, &context) {
                             Ok(window) => {
-                                globals::window_manager().clear();
-                                globals::window_manager().push(window);
+                                self.window_manager.clear();
+                                self.window_manager.push(window);
                             }
                             Err(err) => {
                                 tracing::error!("Could not show mission planning window. {err}");
@@ -145,8 +150,8 @@ impl GameState {
                             &context,
                         ) {
                             Ok(window) => {
-                                globals::window_manager().clear();
-                                globals::window_manager().push(window);
+                                self.window_manager.clear();
+                                self.window_manager.push(window);
                             }
                             Err(err) => {
                                 tracing::error!("Could not show mission hr window. {err}");
@@ -158,8 +163,8 @@ impl GameState {
 
                         match new_mission_equip_window(&context) {
                             Ok(window) => {
-                                globals::window_manager().clear();
-                                globals::window_manager().push(window);
+                                self.window_manager.clear();
+                                self.window_manager.push(window);
                             }
                             Err(err) => {
                                 tracing::error!("Could not show mission equip window. {err}");
@@ -179,7 +184,7 @@ impl GameState {
         if let Some(world_layer) = &mut self.world_layer {
             world_layer.update(delta_time);
         }
-        globals::window_manager().update(delta_time);
+        self.window_manager.update(delta_time);
     }
 
     pub fn render(&mut self, render_context: &mut RenderContext, render_target: &RenderTarget) {
@@ -189,7 +194,8 @@ impl GameState {
             clear_render_target(render_context, render_target);
         }
 
-        globals::window_manager().render(render_context, render_target, &mut self.window_renderer);
+        self.window_manager
+            .render(render_context, render_target, &mut self.window_renderer);
     }
 
     fn next_campaign(&mut self) -> Result<(), AssetError> {
@@ -238,7 +244,7 @@ impl GameState {
 
         let sim = SimWorld::new(campaign_def)?;
 
-        globals::window_manager().clear();
+        self.window_manager.clear();
         self.window_renderer.set_ui_mode(UiMode::Dynamic);
         self.world_layer = Some(WorldLayer::new(self.surface_size, self.surface_format, sim));
         self.spawn_game_ui()?;
@@ -254,7 +260,7 @@ impl GameState {
     /// up here so far.
     fn spawn_game_ui(&mut self) -> Result<(), AssetError> {
         let bottom_bar_window = new_bottombar_window(self.window_renderer.ui_size().as_ivec2())?;
-        globals::window_manager().push(bottom_bar_window);
+        self.window_manager.push(bottom_bar_window);
         Ok(())
     }
 }

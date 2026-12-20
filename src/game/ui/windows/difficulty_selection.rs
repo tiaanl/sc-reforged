@@ -4,7 +4,6 @@ use crate::{
     engine::assets::AssetError,
     game::{
         data::campaign::Difficulty,
-        globals,
         ui::{
             Rect,
             render::window_renderer::{Font, WindowRenderItems},
@@ -63,7 +62,7 @@ impl WindowBehavior for DifficultySelectionWindowBehavior {
     }
 }
 
-pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
+pub fn new_difficulty_selection_window() -> Result<Window, AssetError> {
     let screen_size = WindowManager::UI_SIZE;
 
     let mut common = WindowCommon::new(Rect::new(
@@ -113,9 +112,7 @@ pub fn show_difficulty_selection_window() -> Result<(), AssetError> {
         WindowManagerAction::StartWithDifficulty(Difficulty::Sinister),
     );
 
-    globals::window_manager().push(Window::new(common, DifficultySelectionWindowBehavior));
-
-    Ok(())
+    Ok(Window::new(common, DifficultySelectionWindowBehavior))
 }
 
 /*

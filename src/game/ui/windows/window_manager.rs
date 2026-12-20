@@ -52,8 +52,6 @@ struct MouseCapture {
 
 #[derive(Default)]
 pub struct WindowManager {
-    window_render_items_cache: WindowRenderItems,
-
     pub window_manager_context: WindowManagerContext,
 
     /// All windows owned by the manager. Ordering is defined by `z_order`.
@@ -73,6 +71,10 @@ pub struct WindowManager {
     /// The current position of the mouse in surface coordinates. None if the
     /// mouse has left the surface.
     mouse_position: Option<IVec2>,
+
+    /// Keep a memory buffer around that we reuse for collecting items to the
+    /// rendered.
+    window_render_items_cache: WindowRenderItems,
 }
 
 impl WindowManager {
