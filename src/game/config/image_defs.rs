@@ -369,12 +369,11 @@ impl From<ConfigLines> for ImageDefs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::config::parser::parse_line;
 
     #[test]
     fn anim_sprite_3d_fifth_value_is_alpha() {
-        let line = parse_line("ANIMSPRITE3D font_15_point font_tw15.raw 256 256 0.8 1").unwrap();
-        let sprite = AnimSprite3d::from(line);
+        let lines = ConfigLines::parse("ANIMSPRITE3D font_15_point font_tw15.raw 256 256 0.8 1");
+        let sprite = AnimSprite3d::from(lines.into_iter().next().unwrap());
 
         assert_eq!(sprite.name, "font_15_point");
         assert_eq!(sprite.texture_name, "font_tw15.raw");
@@ -385,8 +384,8 @@ mod tests {
 
     #[test]
     fn sprite_3d_alpha_is_optional() {
-        let line = parse_line("SPRITE3D cursor cursor.bmp 64 64").unwrap();
-        let sprite = Sprite3d::from(line);
+        let lines = ConfigLines::parse("SPRITE3D cursor cursor.bmp 64 64");
+        let sprite = Sprite3d::from(lines.into_iter().next().unwrap());
 
         assert_eq!(sprite.alpha, None);
         assert_eq!(sprite.color_key_enabled, None);

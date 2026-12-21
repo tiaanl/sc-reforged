@@ -6,7 +6,8 @@ use crate::{
     engine::{assets::AssetError, transform::Transform},
     game::{
         assets::model::{Mesh, Model},
-        config::{BodyDefinition, CharacterProfiles, ObjectType},
+        config::ObjectType,
+        data::{CharacterModelDef, CharacterProfiles},
         globals,
         math::BoundingBox,
         models::ModelName,
@@ -25,16 +26,16 @@ pub struct SpawnInfo {
     pub _object_type: ObjectType,
 }
 
-#[derive(Resource)]
-pub struct Spawner {
-    character_profiles: CharacterProfiles,
+pub struct Spawner<'a> {
+    character_profiles: &'a CharacterProfiles,
 }
 
-impl Spawner {
-    pub fn new(character_profiles: CharacterProfiles) -> Self {
+impl<'a> Spawner<'a> {
+    pub fn new(character_profiles: &'a CharacterProfiles) -> Self {
         Self { character_profiles }
     }
 
+    /// Creates an entity of the requested map object type.
     pub fn spawn(
         &mut self,
         world: &mut World,
@@ -122,7 +123,7 @@ impl Spawner {
         _object_type: ObjectType,
         transform: Transform,
     ) -> Result<Entity, AssetError> {
-        let Some(character_profile) = self.character_profiles.get(title) else {
+        let Some(character_profile) = self.character_profiles.get_by_key(title) else {
             tracing::warn!("Character profile not found! ({title})");
             return Err(AssetError::Custom(
                 std::path::PathBuf::new(),
@@ -130,8 +131,10 @@ impl Spawner {
             ));
         };
 
-        let body_initial = character_profile.body_initial.as_str();
-        let Some(body_definition) = character_profile.body_definitions.get(body_initial) else {
+        let Some(body_definition) = character_profile
+            .models
+            .resolve(character_profile.initial_body)
+        else {
             return Err(AssetError::Custom(
                 std::path::PathBuf::new(),
                 String::from("Could not find initial body definition!"),
@@ -143,10 +146,7 @@ impl Spawner {
         let bounding_box = model.bounding_box;
 
         let model_handle = globals::models().insert(
-            ModelName::BodyDefinition(
-                character_profile.character.clone(),
-                body_definition.body_type.clone(),
-            ),
+            ModelName::BodyDefinition(character_profile.name.clone(), body_definition.body_type),
             model,
         );
 
@@ -241,10 +241,11 @@ impl Spawner {
     }
 }
 
-fn build_body_definition_model(body_definition: &BodyDefinition) -> Result<Model, AssetError> {
+/// Combines the appearance's body and head meshes with their profile textures.
+fn build_body_definition_model(body_definition: &CharacterModelDef) -> Result<Model, AssetError> {
     let (body_skeleton, body_meshes, body_collision_boxes, body_bounding_box, body_name_lookup) = {
         let body_handle =
-            globals::models().load(ModelName::Body(body_definition.body_model.clone()))?;
+            globals::models().load(ModelName::Body(body_definition.body.model.clone()))?;
         let body_model = globals::models().get(body_handle).unwrap();
         (
             body_model.skeleton.clone(),
@@ -261,7 +262,7 @@ fn build_body_definition_model(body_definition: &BodyDefinition) -> Result<Model
 
     let (head_meshes, head_collision_boxes, head_bounding_box) = {
         let head_handle =
-            globals::models().load(ModelName::Head(body_definition.head_model.clone()))?;
+            globals::models().load(ModelName::Head(body_definition.head.model.clone()))?;
         let head_model = globals::models().get(head_handle).unwrap();
         (
             head_model
@@ -285,7 +286,7 @@ fn build_body_definition_model(body_definition: &BodyDefinition) -> Result<Model
     };
 
     // Merge the body.
-    let body_image_name = body_definition.body_map.clone();
+    let body_image_name = body_definition.body.texture.clone();
     let body_image_path = PathBuf::from("textures")
         .join("shared")
         .join(&body_image_name);
@@ -302,7 +303,7 @@ fn build_body_definition_model(body_definition: &BodyDefinition) -> Result<Model
     new_model.bounding_box.expand_to_include(&body_bounding_box);
 
     // Merge the head model meshes.
-    let head_image_name = body_definition.head_map.clone();
+    let head_image_name = body_definition.head.texture.clone();
     let head_image_path = PathBuf::from("textures")
         .join("shared")
         .join(&head_image_name);

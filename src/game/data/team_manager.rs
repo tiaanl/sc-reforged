@@ -2,7 +2,7 @@ use crate::{
     engine::storage::Handle,
     game::{
         assets::model::Model,
-        data::{campaign::GameTime, character_profile::CharacterProfile, inventory::Inventory},
+        data::{BodyType, CharacterProfile, Skills, campaign::GameTime, inventory::Inventory},
     },
 };
 
@@ -33,7 +33,7 @@ pub struct MercStatistics {
 pub struct CharacterContext {
     pub profile: Handle<CharacterProfile>,
 
-    pub body: i32,
+    pub body: BodyType,
 
     pub strength: i32,
     pub intelligence: i32,
@@ -45,7 +45,7 @@ pub struct CharacterContext {
 
     pub hire_cost: i32,
 
-    pub skills: [i32; 12],
+    pub skills: Skills,
 
     pub models: [Handle<Model>; 12],
 

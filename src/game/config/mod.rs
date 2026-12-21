@@ -18,7 +18,6 @@ mod planning_objectives;
 mod terrain_mapping;
 pub mod window_base;
 
-pub use character_profiles::*;
 pub use image_defs::*;
 pub use model_lods::*;
 pub use mtf::*;

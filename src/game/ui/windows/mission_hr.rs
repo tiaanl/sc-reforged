@@ -9,6 +9,7 @@ use crate::{
             render::window_renderer::{Font, FontColor},
             widgets::{
                 button_widget::create_button_widget,
+                list_box::{ListBoxItem, ListBoxWidget},
                 text_display_widget::TextDisplayWidget,
                 widget::{Widget, WidgetCommon},
             },
@@ -25,6 +26,7 @@ pub struct MissionHrWindow;
 
 impl WindowBehavior for MissionHrWindow {}
 
+/// Builds the team management window using the current team and its profiles.
 pub fn new_mission_hr_window(
     data: &Data,
     context: &WindowLayoutContext,
@@ -64,6 +66,20 @@ pub fn new_mission_hr_window(
             Font::FifteenPoint,
             FontColor::Primary,
         ),
+    ));
+
+    let mut list_box = ListBoxWidget::vertical();
+    list_box.set_items(
+        data.team_manager
+            .team
+            .iter()
+            .filter_map(|member| data.character_profiles.get(member.profile))
+            .map(|profile| ListBoxItem::text(profile.display_name(), Font::TwelvePoint, None))
+            .collect(),
+    );
+    common.push_widget(Widget::new(
+        WidgetCommon::new(window_base.resolve_button_advice_rect("r_team_display", context)),
+        list_box,
     ));
 
     /*

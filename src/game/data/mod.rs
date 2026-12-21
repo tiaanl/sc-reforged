@@ -6,18 +6,32 @@ use crate::{
         assets::config::campaign_def::CampaignDefs,
         config::load_config,
         data::{campaign::Campaign, data_action::DataAction, team_manager::TeamManager},
+        globals,
     },
 };
 
 pub mod campaign;
+pub mod character;
+pub mod character_model;
 pub mod character_profile;
 pub mod data_action;
+pub mod equipment;
 pub mod inventory;
+pub mod skills;
 pub mod team_manager;
+
+pub use character::{Abilities, CharacterAttributes, Gender, SpriteFrameRef};
+pub use character_model::{BodyType, CharacterModelDef, ModelDefinitions, ModelPart};
+pub use character_profile::{CharacterProfile, CharacterProfiles};
+pub use equipment::{EquipmentChoice, EquipmentEntry, StartingEquipment};
+pub use skills::{Skill, Skills};
 
 pub struct Data {
     /// A list of all campaigns.
     campaign_defs: CampaignDefs,
+
+    /// All available characters in the game's profiles.
+    pub character_profiles: CharacterProfiles,
 
     /// The index of the current campaign as they are populated from
     /// `campaign_defs.txt`.
@@ -31,17 +45,22 @@ pub struct Data {
 }
 
 impl Data {
+    /// Loads shared campaign and character definitions once at game startup.
     pub fn new() -> Result<Self, AssetError> {
         let campaign_defs = load_config(PathBuf::from("config").join("campaign_defs.txt"))?;
+        let mut character_profiles = CharacterProfiles::default();
+        character_profiles.load_directory(globals::file_system())?;
 
         Ok(Self {
             campaign_defs,
+            character_profiles,
             campaign_index: None,
             campaign: None,
             team_manager: TeamManager::default(),
         })
     }
 
+    /// Applies a requested change to the current campaign.
     pub fn action(&mut self, action: DataAction) {
         match action {
             DataAction::AdjustCampaignStartTime(delta) => {

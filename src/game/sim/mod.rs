@@ -11,8 +11,8 @@ use crate::{
         transform::Transform,
     },
     game::{
-        config::{CharacterProfiles, Mtf, ObjectType, TerrainMapping, load_config},
-        data::campaign::Campaign,
+        config::{Mtf, ObjectType, TerrainMapping, load_config},
+        data::{CharacterProfiles, campaign::Campaign},
         globals,
         render::world::WorldRenderSnapshot,
     },
@@ -62,9 +62,9 @@ pub struct SimWorld {
 }
 
 impl SimWorld {
-    pub fn new(campaign: &Campaign) -> Result<Self, AssetError> {
+    pub fn new(campaign: &Campaign, profiles: &CharacterProfiles) -> Result<Self, AssetError> {
         let mut world = World::default();
-        init_sim_world(&mut world, campaign)?;
+        init_sim_world(&mut world, campaign, profiles)?;
 
         let update_schedule = build_update_schedule();
         let extract_schedule = build_extract_schedule();
@@ -116,7 +116,12 @@ pub struct SimWorldState {
     pub ui: Ui,
 }
 
-fn init_sim_world(world: &mut World, campaign: &Campaign) -> Result<(), AssetError> {
+/// Initializes world resources and the campaign's initial entities.
+fn init_sim_world(
+    world: &mut World,
+    campaign: &Campaign,
+    profiles: &CharacterProfiles,
+) -> Result<(), AssetError> {
     world.init_resource::<Time>();
     world.init_resource::<SimulationControl>();
     world.init_resource::<InputState>();
@@ -210,7 +215,7 @@ fn init_sim_world(world: &mut World, campaign: &Campaign) -> Result<(), AssetErr
 
     init_terrain(world, campaign)?;
 
-    init_objects(world, campaign)?;
+    init_objects(world, campaign, profiles)?;
 
     let ui = Ui::new();
 
@@ -300,31 +305,16 @@ fn init_terrain(world: &mut World, campaign: &Campaign) -> Result<(), AssetError
     Ok(())
 }
 
-fn init_objects(world: &mut World, campaign: &Campaign) -> Result<(), AssetError> {
+/// Spawns the map's objects using the shared character definitions.
+fn init_objects(
+    world: &mut World,
+    campaign: &Campaign,
+    profiles: &CharacterProfiles,
+) -> Result<(), AssetError> {
     world.insert_resource(StaticBvh::new(8));
     world.insert_resource(DynamicBvh::default());
 
-    let character_profiles = {
-        let mut character_profiles = CharacterProfiles::default();
-
-        for file in globals::file_system()
-            .dir(PathBuf::from("config").join("character_profiles"))?
-            .filter(|p| {
-                if let Some(e) = p.extension() {
-                    e.eq_ignore_ascii_case("txt")
-                } else {
-                    false
-                }
-            })
-        {
-            let config = load_config(file)?;
-            character_profiles.parse_lines(config);
-        }
-
-        character_profiles
-    };
-
-    let mut object_spawner = spawner::Spawner::new(character_profiles);
+    let mut object_spawner = spawner::Spawner::new(profiles);
 
     if let Some(ref mtf_name) = campaign.mtf_name {
         let mtf = load_config::<Mtf>(PathBuf::from("maps").join(mtf_name))?;

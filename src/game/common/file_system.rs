@@ -176,11 +176,14 @@ impl FileSystem {
             }
         }
 
+        let has_virtual_files = !result.is_empty();
         let native_root = self.data_dir.join(native_root);
 
         for entry in WalkDir::new(&native_root) {
             let entry = match entry {
                 Ok(entry) => entry,
+                // A directory can exist entirely in the archive.
+                Err(_) if has_virtual_files => continue,
                 Err(err) => {
                     tracing::warn!(
                         path = %native_root.display(),
@@ -345,7 +348,7 @@ mod tests {
     struct TestDirectory(PathBuf);
 
     impl TestDirectory {
-        /// Creates an isolated data directory for a filesystem test.
+        /// Creates an isolated game root with the layout required by FileSystem.
         fn new() -> Self {
             static NEXT_ID: AtomicU64 = AtomicU64::new(0);
             let path = std::env::temp_dir().join(format!(
@@ -354,6 +357,8 @@ mod tests {
                 NEXT_ID.fetch_add(1, Ordering::Relaxed),
             ));
             std::fs::create_dir(&path).unwrap();
+            std::fs::write(path.join("shadow.exe"), []).unwrap();
+            std::fs::create_dir(path.join("Data")).unwrap();
             Self(path.canonicalize().unwrap())
         }
     }
@@ -392,8 +397,9 @@ mod tests {
     #[test]
     fn loose_paths_accept_both_separators_and_follow_native_case_rules() {
         let root = TestDirectory::new();
-        std::fs::create_dir_all(root.0.join("Config/Profiles")).unwrap();
-        std::fs::write(root.0.join("Config/Profiles/MiXeD.TXT"), b"loose").unwrap();
+        let data = root.0.join("Data");
+        std::fs::create_dir_all(data.join("Config/Profiles")).unwrap();
+        std::fs::write(data.join("Config/Profiles/MiXeD.TXT"), b"loose").unwrap();
         let fs = FileSystem::new(&root.0).unwrap();
         let expected = PathBuf::from("Config").join("Profiles").join("MiXeD.TXT");
 
@@ -414,7 +420,7 @@ mod tests {
         // The volume decides whether alternate casing names the same loose file.
         assert_eq!(
             fs.load(r"Config\Profiles\mixed.txt").ok(),
-            std::fs::read(root.0.join("Config/Profiles/mixed.txt")).ok(),
+            std::fs::read(data.join("Config/Profiles/mixed.txt")).ok(),
         );
         for separator in ["/", "\\"] {
             let data_path = root.0.to_str().unwrap().replace(['/', '\\'], separator);
@@ -446,6 +452,25 @@ mod tests {
         );
         let expected = PathBuf::from("config").join("profiles").join("profile.txt");
 
+        // Only a missing directory with no matching archive entries should warn.
+        let warned = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = warned.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::WARN)
+            .with_writer(move || {
+                flag.store(true, Ordering::Relaxed);
+                std::io::sink()
+            })
+            .finish();
+        {
+            use tracing_subscriber::util::SubscriberInitExt;
+            let _guard = subscriber.set_default();
+            assert_eq!(fs.dir("config/profiles").unwrap().count(), 1);
+            assert!(!warned.load(Ordering::Relaxed));
+            assert_eq!(fs.dir("config/missing").unwrap().count(), 0);
+            assert!(warned.load(Ordering::Relaxed));
+        }
+
         for directory in [
             "config/profiles",
             "./config//profiles/",
@@ -464,8 +489,9 @@ mod tests {
         }
 
         // Equivalent disk paths must replace the archive entry while preserving disk casing.
-        std::fs::create_dir_all(root.0.join("config/profiles")).unwrap();
-        std::fs::write(root.0.join("config/profiles/Profile.TXT"), b"override").unwrap();
+        let data = root.0.join("Data");
+        std::fs::create_dir_all(data.join("config/profiles")).unwrap();
+        std::fs::write(data.join("config/profiles/Profile.TXT"), b"override").unwrap();
         let paths: Vec<_> = fs.dir("./config//profiles").unwrap().collect();
         assert_eq!(paths.len(), 1);
         assert_eq!(paths[0].file_name().unwrap(), "Profile.TXT");
