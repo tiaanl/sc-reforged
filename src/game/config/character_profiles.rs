@@ -15,23 +15,7 @@ use super::parser::{ConfigLine, ConfigLines, ConfigToken};
 impl CharacterProfiles {
     /// Loads character profiles from loose files and archives in sorted path order.
     pub fn load_directory(&mut self, files: &FileSystem) -> Result<(), AssetError> {
-        let mut paths: Vec<_> = files
-            .dir("config/character_profiles")?
-            .filter(|path| {
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
-            })
-            .collect();
-        paths.sort();
-
-        for path in paths {
-            let _span = tracing::warn_span!("character_profiles", file = %path.display()).entered();
-            let bytes = files.load(&path)?;
-            let lines = ConfigLines::parse(&String::from_utf8_lossy(&bytes));
-            self.load(lines)
-                .map_err(|message| AssetError::custom(&path, message))?;
-        }
-        Ok(())
+        super::load_profile_directory(files, "config/character_profiles", |lines| self.load(lines))
     }
 
     /// Keeps the first completed profile for each character name.

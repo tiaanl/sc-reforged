@@ -174,8 +174,9 @@ where
         self.storage.iter()
     }
 
+    /// Inserts a value or replaces an equal key's value without changing its handle.
     pub fn insert(&mut self, key: K, value: Stored) -> Handle<T> {
-        // The they key already exists, only replace the value.
+        // Preserve the handle when replacing a value.
         if let Some(&handle) = self.lookup.get(&key) {
             *self.storage.get_mut(handle).unwrap() = value;
             return handle;
