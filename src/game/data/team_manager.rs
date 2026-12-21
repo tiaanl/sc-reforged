@@ -1,7 +1,7 @@
 use crate::{
     engine::storage::Handle,
     game::{
-        assets::model::Model,
+        assets::{config::campaign_def::Action, model::Model},
         data::{BodyType, CharacterProfile, Skills, campaign::GameTime, inventory::Inventory},
     },
 };
@@ -68,4 +68,18 @@ pub struct TeamManager {
 
     pub available_funds: i32,
     pub team_cost: i32,
+}
+
+impl TeamManager {
+    pub fn apply_campaign_action(&mut self, action: &Action) {
+        #[allow(clippy::single_match)]
+        match action {
+            Action::Reward { amount } => self.available_funds += amount,
+            _ => {}
+        }
+    }
+
+    fn add_inventory(&mut self, object_name: &str, count: i32) {
+        //
+    }
 }

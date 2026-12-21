@@ -244,7 +244,7 @@ impl Campaign {
                 }
 
                 _ => {
-                    // tracing::warn!("Invalid key for Campaign: {}", line.key);
+                    tracing::warn!("Invalid key for Campaign: {}", line.key);
                 }
             }
         }

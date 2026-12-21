@@ -17,7 +17,7 @@ pub enum ClothingType {
 #[allow(unused)]
 pub enum Action {
     /// This is the amount of money given to the player.
-    Reward { cash_amount: i32 },
+    Reward { amount: i32 },
     /// Specifies a number of an explicit object to be stocked to the dealers'
     /// inventory.
     DealerStockExplicit { object_name: String, count: i32 },
@@ -57,7 +57,7 @@ impl TryFrom<&ConfigLine> for Action {
     fn try_from(line: &ConfigLine) -> Result<Self, Self::Error> {
         Ok(match line.string(0).as_str() {
             "REWARD" => Self::Reward {
-                cash_amount: line.param(1),
+                amount: line.param(1),
             },
             "DEALER_STOCK_EXPLICIT" => Self::DealerStockExplicit {
                 object_name: line.param(1),

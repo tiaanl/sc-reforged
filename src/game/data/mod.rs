@@ -80,7 +80,14 @@ impl Data {
             return Ok(());
         };
 
-        self.campaign = Some(Campaign::new(&self.campaign_defs.campaign_defs[index])?);
+        let campaign_def = &self.campaign_defs.campaign_defs[index];
+
+        campaign_def
+            .pre_actions
+            .iter()
+            .for_each(|action| self.team_manager.apply_campaign_action(action));
+
+        self.campaign = Some(Campaign::new(campaign_def)?);
         self.campaign_index = Some(index);
 
         Ok(())

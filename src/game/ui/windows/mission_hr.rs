@@ -77,18 +77,14 @@ pub fn new_mission_hr_window(
             .map(|profile| ListBoxItem::text(profile.display_name(), Font::TwelvePoint, None))
             .collect(),
     );
+    /*
+      m_team->m_render_panel_background = false;
+      m_team->Set_Selection_Changed_Callback(Team_Selection_Changed, this);
+    */
     common.push_widget(Widget::new(
         WidgetCommon::new(window_base.resolve_button_advice_rect("r_team_display", context)),
         list_box,
     ));
-
-    /*
-      m_window_base->Get_Button_Advice(Hash_String("r_team_display"), &left, &top, &width, &height);
-      m_team = new List_Box_Widget(left, top, width, height, false);
-      m_team->m_render_panel_background = false;
-      m_team->Set_Selection_Changed_Callback(Team_Selection_Changed, this);
-      Add_Child_Widget(m_team);
-    */
 
     common.push_widget(Widget::new(
         WidgetCommon::new(window_base.resolve_button_advice_rect("r_team_cost", context)),
@@ -101,14 +97,24 @@ pub fn new_mission_hr_window(
 
     // TODO: If the team_cost == 0, hide the widget.
 
+    let mut list_box = ListBoxWidget::vertical();
+    list_box.set_items(
+        data.team_manager
+            .available_characters
+            .iter()
+            .filter_map(|member| data.character_profiles.get(member.profile))
+            .map(|profile| ListBoxItem::text(profile.display_name(), Font::TwelvePoint, None))
+            .collect(),
+    );
     /*
-      m_window_base->Get_Button_Advice(Hash_String("r_roster_display"), &left, &top, &width, &height);
-      m_roster = new List_Box_Widget(left, top, width, height, false);
       m_roster->m_render_panel_background = false;
       m_roster->m_snap_scroll_to_item_extent = true;
       m_roster->Set_Selection_Changed_Callback(Roster_Selection_Changed, this);
-      Add_Child_Widget(m_roster);
     */
+    common.push_widget(Widget::new(
+        WidgetCommon::new(window_base.resolve_button_advice_rect("r_roster_display", context)),
+        list_box,
+    ));
 
     common.push_widget(create_button_widget(
         &window_base,
