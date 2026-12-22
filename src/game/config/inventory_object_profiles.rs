@@ -116,7 +116,7 @@ impl Fields<'_> {
             size: self.optional("OBJECT_SIZE", float)?,
             unit_cost: self.required("OBJECT_COST", integer)?,
             stocked_chance: self.optional("OBJECT_STOCKED_CHANCE", integer)?,
-            stackable: self.optional("OBJECT_PILED", boolean)?.unwrap_or(false),
+            stackable: self.optional("OBJECT_PILED", boolean)?.unwrap_or(true),
             pile_limits: self.optional("OBJECT_MAX_INV_PILE", |args| {
                 let [Number(easy), Number(normal), Number(hard)] = args else {
                     return None;
@@ -191,6 +191,9 @@ impl Fields<'_> {
             "howitzer_shell" => HowitzerShell {
                 uses: self.required("TOOL_USES", tool_uses)?,
             },
+            // TODO: The original game also has "throwing_knife", "wetsuit" and
+            // "patch_kit" types, which sort and equip differently from
+            // "knife", "outfit" and the other tools.
             "knife" => Knife,
             "night_vision" => NightVision,
             "binoculars" => Binoculars,

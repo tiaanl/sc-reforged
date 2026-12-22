@@ -41,7 +41,7 @@ impl GameTime {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Difficulty {
     Easy,
     #[default]
@@ -111,8 +111,6 @@ pub struct Campaign {
 
     pub starting_time: GameTime,
     pub time_of_day: [TimeOfDayEntry; 24],
-
-    pub difficulty: Difficulty,
 
     pub view_initial: ViewInitial,
     pub sky_textures: Vec<SkyTexture>,

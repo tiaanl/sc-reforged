@@ -123,10 +123,12 @@ impl GameState {
 
     /// Opens planning once the campaign has its chosen difficulty.
     fn start_with_difficulty(&mut self, difficulty: Difficulty) -> Result<(), AssetError> {
+        // Set before the campaign starts so its actions stock items for
+        // the chosen difficulty.
+        self.data.difficulty = difficulty;
         self.data.next_campaign()?;
 
-        if let Some(campaign) = &mut self.data.campaign {
-            campaign.difficulty = difficulty;
+        if self.data.campaign.is_some() {
             self.show_mission_planning()?;
         }
         Ok(())

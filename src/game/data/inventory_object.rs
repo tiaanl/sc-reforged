@@ -3,7 +3,7 @@
 use glam::{UVec2, Vec3};
 use strum::EnumString;
 
-use super::BodyType;
+use super::{BodyType, campaign::Difficulty};
 use crate::engine::storage::StorageMap;
 
 /// Profiles keyed by the original object name converted with `to_ascii_lowercase()`.
@@ -36,6 +36,46 @@ impl InventoryObject {
     /// Uses the translated name when supplied, without changing the lookup key.
     pub fn display_name(&self) -> &str {
         self.localized_name.as_deref().unwrap_or(&self.name)
+    }
+
+    /// The size of one full pile at `difficulty`. Objects without pile limits
+    /// come one at a time. Sinister uses the normal limit.
+    pub fn max_quantity(&self, difficulty: Difficulty) -> i32 {
+        let Some(limits) = &self.pile_limits else {
+            return 1;
+        };
+        match difficulty {
+            Difficulty::Easy => limits.easy,
+            Difficulty::Normal | Difficulty::Sinister => limits.normal,
+            Difficulty::Hard => limits.hard,
+        }
+    }
+
+    /// The percentage chance that a dealer stocks this object when it is
+    /// picked at random. Defaults to 100.
+    pub fn stocked_chance(&self) -> i32 {
+        self.stocked_chance.unwrap_or(100)
+    }
+
+    /// The character slot this object goes into when a profile equips it, or
+    /// `None` if it is carried in the backpack.
+    pub fn equip_slot(&self) -> Option<i32> {
+        // TODO: Throwing knives use slot 2 and wetsuits slot 4 in the original
+        // game, once those object types are supported.
+        use InventoryObjectKind::*;
+
+        match self.kind {
+            AssaultRifle { .. }
+            | SubmachineGun { .. }
+            | SniperRifle { .. }
+            | Pistol { .. }
+            | ShoulderMissileWeapon { .. }
+            | Knife => Some(1),
+            Grenade { .. } => Some(2),
+            NightVision | Binoculars | Camera => Some(3),
+            Outfit { .. } => Some(4),
+            _ => None,
+        }
     }
 }
 

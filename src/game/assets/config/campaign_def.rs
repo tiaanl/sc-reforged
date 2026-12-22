@@ -39,6 +39,9 @@ pub enum Action {
     RosterMerc { merc_name: String },
     /// Adds a specific merc to the team list.
     HireMerc { merc_name: String },
+    /// Adds every player character that starts on the initial roster,
+    /// releasing any that are currently hired back to the roster.
+    RosterAllMercs,
     /// Causes the dealer's inventory to be completely flushed of all items.
     DealerRemoveAll,
     /// Attempts to find the specific object in the player's item inventory; if
@@ -80,6 +83,7 @@ impl TryFrom<&ConfigLine> for Action {
             "HIRE_MERC" => Self::HireMerc {
                 merc_name: line.param(1),
             },
+            "ROSTER_ALL_MERCS" => Self::RosterAllMercs,
             "DEALER_REMOVE_ALL" => Self::DealerRemoveAll,
             "PLAYER_REMOVE_EXPLICIT" => Self::PlayerRemoveExplicit {
                 object_name: line.param(1),

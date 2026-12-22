@@ -30,6 +30,7 @@ winit = { version = "0.30" }
 
 # Pinned for compatibility.
 zune-jpeg = { version = "=0.5.5" }
+rand = "0.10.5"
 
 [build-dependencies]
 heck = "0.5"
