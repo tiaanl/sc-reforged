@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use glam::{IVec2, Vec4};
 
 use winit::event::MouseButton;
@@ -23,6 +25,8 @@ use crate::{
 use super::widget::WidgetBehavior;
 
 const TEXT_LINE_HEIGHT: i32 = 15;
+const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(400);
+const DOUBLE_CLICK_RADIUS: i64 = 4;
 
 /// Offset of an objective row's first text line from the row's top-left corner.
 const OBJECTIVE_TEXT_OFFSET: IVec2 = IVec2::new(4, 2);
@@ -156,18 +160,43 @@ impl ListBoxItem {
 pub type ListBoxDropCallback =
     Box<dyn FnMut(&mut DropRequest, Option<usize>, &mut WidgetContext<'_>)>;
 
+/// Receives the index of the double-clicked item.
+pub type ListBoxDoubleClickCallback = Box<dyn FnMut(usize, &mut WidgetContext<'_>)>;
+
+struct Click {
+    index: usize,
+    position: IVec2,
+    time: Instant,
+}
+
+impl Click {
+    /// Two releases must be close in time and space and belong to the same row.
+    fn follows(&self, previous: &Self) -> bool {
+        self.index == previous.index
+            && self.time.duration_since(previous.time) <= DOUBLE_CLICK_INTERVAL
+            && self
+                .position
+                .as_i64vec2()
+                .distance_squared(previous.position.as_i64vec2())
+                <= DOUBLE_CLICK_RADIUS.pow(2)
+    }
+}
+
 #[derive(Default)]
 pub struct ListBoxWidget {
     items: Vec<ListBoxItem>,
 
     scroll_offset: IVec2,
     selected_index: Option<usize>,
+    pressed_index: Option<usize>,
+    last_click: Option<Click>,
 
     /// Sibling scroll bar that is sent [`WidgetEvent::ScrollFraction`]
     /// whenever the list scrolls itself (e.g. with the mouse wheel).
     pub scroll_bar_widget: Option<Handle<Widget>>,
 
     pub on_item_drop: Option<ListBoxDropCallback>,
+    pub on_item_double_click: Option<ListBoxDoubleClickCallback>,
 
     pub render_panel_background: bool,
     pub force_flat_background: bool,
@@ -204,6 +233,8 @@ impl ListBoxWidget {
     /// Replaces all rows and resets the selection and scroll position.
     pub fn set_items(&mut self, items: Vec<ListBoxItem>) {
         self.items = items;
+        self.pressed_index = None;
+        self.last_click = None;
         self.selected_index = None;
         self.scroll_offset = IVec2::ZERO;
     }
@@ -308,16 +339,58 @@ impl WidgetBehavior for ListBoxWidget {
         }
 
         let Some(index) = self.item_at_position(widget.rect, mouse_position) else {
+            self.last_click = None;
             return WidgetResult::Ignored;
         };
 
         self.set_selected_index(Some(index), context);
+        self.pressed_index = Some(index);
 
         if let Some(ref factory) = self.items[index].payload_factory {
             return WidgetResult::CaptureWithPayload(factory());
         }
 
+        WidgetResult::Capture
+    }
+
+    /// Complete a click only when the release lands on the pressed row.
+    fn on_mouse_up(
+        &mut self,
+        widget: &mut WidgetCommon,
+        button: MouseButton,
+        position: IVec2,
+        context: &mut WidgetContext<'_>,
+    ) -> WidgetResult {
+        let previous = self.last_click.take();
+        let Some(index) = self.pressed_index.take() else {
+            return WidgetResult::Ignored;
+        };
+        if self.input_disabled
+            || button != MouseButton::Left
+            || self.item_at_position(widget.rect, position) != Some(index)
+        {
+            return WidgetResult::Ignored;
+        }
+
+        let click = Click {
+            index,
+            position,
+            time: Instant::now(),
+        };
+        if previous.is_some_and(|previous| click.follows(&previous)) {
+            if let Some(callback) = &mut self.on_item_double_click {
+                callback(index, context);
+            }
+        } else {
+            self.last_click = Some(click);
+        }
         WidgetResult::Handled
+    }
+
+    /// A cancelled press or a drag breaks the double-click sequence.
+    fn on_mouse_leave(&mut self, _widget: &mut WidgetCommon) {
+        self.pressed_index = None;
+        self.last_click = None;
     }
 
     fn on_mouse_wheel(
@@ -507,6 +580,30 @@ mod tests {
             .get(handle)
             .and_then(|widget| widget.behavior::<ListBoxWidget>())
             .and_then(ListBoxWidget::selected_index)
+    }
+
+    /// Check time, distance and row boundaries without sleeping.
+    #[test]
+    fn double_click_requires_nearby_releases_on_the_same_row() {
+        let first = Click {
+            index: 0,
+            position: IVec2::ZERO,
+            time: Instant::now(),
+        };
+        let mut next = Click {
+            index: 0,
+            position: IVec2::new(4, 0),
+            time: first.time + Duration::from_millis(400),
+        };
+        assert!(next.follows(&first));
+        next.index = 1;
+        assert!(!next.follows(&first));
+        next.index = 0;
+        next.position.y = 1;
+        assert!(!next.follows(&first));
+        next.position = IVec2::ZERO;
+        next.time += Duration::from_millis(1);
+        assert!(!next.follows(&first));
     }
 
     #[test]

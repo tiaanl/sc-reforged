@@ -52,6 +52,9 @@ impl WindowLayoutContext {
     }
 }
 
+/// Minimum pointer travel in framebuffer pixels before a payload starts moving.
+const DRAG_THRESHOLD: i64 = 4;
+
 /// A mouse interaction waiting for the initiating button to be released.
 #[derive(Debug)]
 enum MouseInteraction {
@@ -59,6 +62,13 @@ enum MouseInteraction {
     Capture {
         window: Handle<Window>,
         button: MouseButton,
+    },
+    /// Keep the source captured until the pointer crosses the drag threshold.
+    PendingDrag {
+        window: Handle<Window>,
+        button: MouseButton,
+        origin: IVec2,
+        payload: Box<dyn Dragable>,
     },
     /// Offer the payload to the widget under the pointer on release.
     Drag {
@@ -73,7 +83,9 @@ impl MouseInteraction {
     /// Returns the button that started the capture or drag.
     fn button(&self) -> MouseButton {
         match self {
-            Self::Capture { button, .. } | Self::Drag { button, .. } => *button,
+            Self::Capture { button, .. }
+            | Self::PendingDrag { button, .. }
+            | Self::Drag { button, .. } => *button,
         }
     }
 }
@@ -188,8 +200,9 @@ impl WindowManager {
             }
             InputEvent::MouseMove(position) => {
                 self.mouse_position = Some(position.as_ivec2());
+                self.try_start_drag(position.as_ivec2());
                 self.update_hover();
-                self.is_dragging() || self.ui_under_cursor()
+                self.has_drag_payload() || self.ui_under_cursor()
             }
             InputEvent::MouseLeave => {
                 self.mouse_position = None;
@@ -198,20 +211,50 @@ impl WindowManager {
             }
             InputEvent::MouseDown(button) => self.dispatch_mouse_down(button),
             InputEvent::MouseUp(button) => self.dispatch_mouse_up(button),
-            InputEvent::KeyDown(KeyCode::Escape) if self.is_dragging() => {
+            InputEvent::KeyDown(KeyCode::Escape) if self.has_drag_payload() => {
                 self.release_interaction(None);
                 true
             }
             InputEvent::KeyDown(_) | InputEvent::KeyUp(_) => self.modal_window.is_some(),
             InputEvent::MouseWheel(delta) => {
-                self.is_dragging() || self.dispatch_mouse_wheel(delta as i32)
+                self.has_drag_payload() || self.dispatch_mouse_wheel(delta as i32)
             }
         }
     }
 
-    /// Returns whether the pointer is carrying a payload.
-    fn is_dragging(&self) -> bool {
-        matches!(self.mouse_interaction, Some(MouseInteraction::Drag { .. }))
+    /// Pending and active drags both own pointer input and can be cancelled.
+    fn has_drag_payload(&self) -> bool {
+        matches!(
+            self.mouse_interaction,
+            Some(MouseInteraction::PendingDrag { .. } | MouseInteraction::Drag { .. })
+        )
+    }
+
+    /// Cancel the source click once the pointer has moved far enough to drag.
+    fn try_start_drag(&mut self, position: IVec2) {
+        let Some(MouseInteraction::PendingDrag { origin, .. }) = &self.mouse_interaction else {
+            return;
+        };
+        if position.as_i64vec2().distance_squared(origin.as_i64vec2()) < DRAG_THRESHOLD.pow(2) {
+            return;
+        }
+
+        if let Some(MouseInteraction::PendingDrag {
+            window,
+            button,
+            payload,
+            ..
+        }) = self.mouse_interaction.take()
+        {
+            if let Some(source) = self.windows.get_mut(window) {
+                source.on_mouse_up(button, None, &mut self.window_manager_context);
+            }
+            self.mouse_interaction = Some(MouseInteraction::Drag {
+                button,
+                offset: payload.measure() / 2,
+                payload,
+            });
+        }
     }
 
     /// Drains actions emitted during input or update in the order they were posted.
@@ -261,15 +304,12 @@ impl WindowManager {
                 button,
             }),
 
-            WidgetResult::CaptureWithPayload(payload) => {
-                let offset = payload.measure() / 2;
-
-                Some(MouseInteraction::Drag {
-                    button,
-                    payload,
-                    offset,
-                })
-            }
+            WidgetResult::CaptureWithPayload(payload) => Some(MouseInteraction::PendingDrag {
+                window: handle,
+                button,
+                origin: position,
+                payload,
+            }),
 
             WidgetResult::Ignored | WidgetResult::Handled => None,
         };
@@ -300,7 +340,8 @@ impl WindowManager {
         };
 
         match interaction {
-            MouseInteraction::Capture { window, button } => {
+            MouseInteraction::Capture { window, button }
+            | MouseInteraction::PendingDrag { window, button, .. } => {
                 if let Some(window) = self.windows.get_mut(window) {
                     let local = position.map(|p| p - window.common.rect.position);
 
@@ -488,7 +529,7 @@ mod tests {
     struct DragSource;
 
     impl WidgetBehavior for DragSource {
-        /// Starts a drag on any button press.
+        /// Offers a drag payload on any button press.
         fn on_mouse_down(
             &mut self,
             _widget: &mut WidgetCommon,
@@ -582,6 +623,7 @@ mod tests {
         manager.push(Window::new(common, DefaultWindowBehavior));
         move_to(manager, 220, 15);
         press(manager);
+        move_to(manager, 224, 15);
         assert!(matches!(
             manager.mouse_interaction,
             Some(MouseInteraction::Drag { .. })
@@ -648,6 +690,73 @@ mod tests {
             .take_actions()
             .iter()
             .any(|action| matches!(action, WindowManagerAction::Quit))
+    }
+
+    /// Create a list that reports double-clicks and fails on unexpected drops.
+    fn manager_with_list(draggable: bool) -> WindowManager {
+        use crate::game::ui::{
+            render::window_renderer::Font,
+            widgets::list_box::{ListBoxItem, ListBoxWidget},
+        };
+        let mut list = ListBoxWidget::vertical();
+        let mut row = ListBoxItem::text("item", Font::Default, None);
+        if draggable {
+            row = row.with_drag_payload(|| TestPayload(MouseButton::Left));
+        }
+        list.add_item(row);
+        list.on_item_double_click = Some(Box::new(|index, context| {
+            assert_eq!(index, 0);
+            context.post_action(WindowManagerAction::Quit);
+        }));
+        list.on_item_drop = Some(Box::new(|_, _, _| panic!("unexpected drop")));
+        let mut common = WindowCommon::new(Rect::from_size(IVec2::splat(100)));
+        common.push_widget(Widget::new(BUTTON_RECT, list));
+        let mut manager = WindowManager::default();
+        manager.push(Window::new(common, DefaultWindowBehavior));
+        move_to(&mut manager, 20, 15);
+        manager
+    }
+
+    /// Slight movement should still allow double-clicks with or without a payload.
+    #[test]
+    fn list_double_click_fires_once_on_second_release() {
+        for draggable in [false, true] {
+            let mut manager = manager_with_list(draggable);
+            press(&mut manager);
+            move_to(&mut manager, 23, 15);
+            release(&mut manager);
+            press(&mut manager);
+            assert!(!clicked(&mut manager));
+            release(&mut manager);
+            assert_eq!(manager.take_actions().len(), 1);
+            press(&mut manager);
+            release(&mut manager);
+            assert!(!clicked(&mut manager));
+        }
+    }
+
+    /// Escape clears the click sequence both before and after the threshold.
+    #[test]
+    fn cancelling_list_drag_breaks_double_click_sequence() {
+        for distance in [3, 4] {
+            let mut manager = manager_with_list(true);
+            press(&mut manager);
+            release(&mut manager);
+            press(&mut manager);
+            move_to(&mut manager, 20 + distance, 15);
+            assert_eq!(
+                matches!(
+                    manager.mouse_interaction,
+                    Some(MouseInteraction::Drag { .. })
+                ),
+                distance == 4
+            );
+            assert!(manager.input(&InputEvent::KeyDown(KeyCode::Escape)));
+            release(&mut manager);
+            press(&mut manager);
+            release(&mut manager);
+            assert!(!clicked(&mut manager));
+        }
     }
 
     #[test]

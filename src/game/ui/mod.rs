@@ -32,7 +32,7 @@ pub enum WidgetResult {
     Handled,
     /// Route the matching release back to the widget that handled the press.
     Capture,
-    /// Offer the payload to the widget under the pointer on release.
+    /// Capture the press and start dragging the payload after sufficient movement.
     CaptureWithPayload(Box<dyn Dragable>),
 }
 

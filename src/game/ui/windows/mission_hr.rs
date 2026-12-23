@@ -40,6 +40,43 @@ impl WindowBehavior for MissionHrWindow {
     }
 }
 
+/// Double-clicking moves a character out of this list. Dropping moves one in.
+fn character_list(
+    data: &Data,
+    profiles: impl Iterator<Item = Handle<CharacterProfile>>,
+    on_double_click: fn(Handle<CharacterProfile>) -> DataAction,
+    on_drop: fn(Handle<CharacterProfile>) -> DataAction,
+) -> ListBoxWidget {
+    let mut list = ListBoxWidget::vertical();
+    let mut rows = Vec::new();
+    for handle in profiles {
+        let Some(profile) = data.character_profiles.get(handle) else {
+            continue;
+        };
+        let name = profile.display_name().to_owned();
+        rows.push(handle);
+        list.add_item(
+            ListBoxItem::text(name.clone(), Font::TwelvePoint, None).with_drag_payload(move || {
+                CharacterDrag {
+                    profile: handle,
+                    name: name.clone(),
+                }
+            }),
+        );
+    }
+    list.on_item_double_click = Some(Box::new(move |index, context| {
+        context.post_action(WindowManagerAction::DataAction(on_double_click(
+            rows[index],
+        )));
+    }));
+    list.on_item_drop = Some(Box::new(move |request, _index, context| {
+        if let Some(character) = request.take::<CharacterDrag>() {
+            context.post_action(WindowManagerAction::DataAction(on_drop(character.profile)));
+        }
+    }));
+    list
+}
+
 /// Builds the team management window using the current team and its profiles.
 pub fn new_mission_hr_window(
     data: &Data,
@@ -83,35 +120,12 @@ pub fn new_mission_hr_window(
         ),
     ));
 
-    let mut list_box = ListBoxWidget::vertical();
-    list_box.set_items(
-        team_manager
-            .team
-            .iter()
-            .filter_map(|member| {
-                let profile = data.character_profiles.get(member.profile)?;
-
-                let handle = member.profile;
-                let name = profile.display_name().to_owned();
-
-                Some(
-                    ListBoxItem::text(name.clone(), Font::TwelvePoint, None).with_drag_payload(
-                        move || CharacterDrag {
-                            profile: handle,
-                            name: name.clone(),
-                        },
-                    ),
-                )
-            })
-            .collect(),
+    let list_box = character_list(
+        data,
+        team_manager.team.iter().map(|member| member.profile),
+        DataAction::DismissCharacter,
+        DataAction::HireCharacter,
     );
-    list_box.on_item_drop = Some(Box::new(|request, _index, context| {
-        if let Some(character) = request.take::<CharacterDrag>() {
-            context.post_action(WindowManagerAction::DataAction(DataAction::HireCharacter(
-                character.profile,
-            )));
-        }
-    }));
     /*
     m_team->m_render_panel_background = false;
     m_team->Set_Selection_Changed_Callback(Team_Selection_Changed, this);
@@ -134,35 +148,15 @@ pub fn new_mission_hr_window(
         ),
     ));
 
-    let mut list_box = ListBoxWidget::vertical();
-    list_box.set_items(
+    let list_box = character_list(
+        data,
         team_manager
             .available_characters
             .iter()
-            .filter_map(|member| {
-                let profile = data.character_profiles.get(member.profile)?;
-
-                let handle = member.profile;
-                let name = profile.display_name().to_owned();
-
-                Some(
-                    ListBoxItem::text(name.clone(), Font::TwelvePoint, None).with_drag_payload(
-                        move || CharacterDrag {
-                            profile: handle,
-                            name: name.clone(),
-                        },
-                    ),
-                )
-            })
-            .collect(),
+            .map(|member| member.profile),
+        DataAction::HireCharacter,
+        DataAction::DismissCharacter,
     );
-    list_box.on_item_drop = Some(Box::new(|request, _index, context| {
-        if let Some(drag) = request.take::<CharacterDrag>() {
-            context.post_action(WindowManagerAction::DataAction(
-                DataAction::DismissCharacter(drag.profile),
-            ));
-        }
-    }));
 
     /*
       m_roster->m_render_panel_background = false;

@@ -222,8 +222,7 @@ impl Window {
     }
 
     /// Sends a press to the topmost input widget at the window-local position.
-    /// Only [`WidgetResult::Capture`] reserves the widget for [`Self::on_mouse_up`].
-    /// Drag payloads pass directly to the window manager.
+    /// Both capture variants reserve the widget until release or drag start.
     pub fn on_mouse_down(
         &mut self,
         button: MouseButton,
@@ -240,7 +239,10 @@ impl Window {
             widget.on_mouse_down(button, position, context)
         });
 
-        if matches!(result, WidgetResult::Capture) {
+        if matches!(
+            result,
+            WidgetResult::Capture | WidgetResult::CaptureWithPayload(_)
+        ) {
             self.common.capture_widget = Some(top_level_handle);
         }
 

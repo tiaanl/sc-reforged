@@ -16,8 +16,8 @@ pub trait WidgetBehavior: Any {
     /// Handles a press at the window-local `position`. Ignore unused buttons.
     /// Return [`WidgetResult::Capture`] to receive [`Self::on_mouse_up`] or
     /// [`Self::on_mouse_leave`] on cancellation. Return
-    /// [`WidgetResult::CaptureWithPayload`] to start a drag. The widget under
-    /// the pointer on release receives [`Self::on_drop`].
+    /// [`WidgetResult::CaptureWithPayload`] to allow dragging. Starting a drag
+    /// cancels capture and routes the drop to the widget under the pointer.
     fn on_mouse_down(
         &mut self,
         widget: &mut WidgetCommon,
