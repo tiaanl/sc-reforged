@@ -34,13 +34,17 @@ use crate::{
     },
 };
 
+/// A loaded campaign and its position in the ordered campaign definitions.
+struct ActiveCampaign {
+    index: usize,
+    campaign: Campaign,
+}
+
 /// The main state of the game.
 pub struct GameState {
     data: Arc<Data>,
 
-    /// Index of the active campaign in the ordered campaign definitions.
-    campaign_index: Option<usize>,
-    campaign: Option<Campaign>,
+    active_campaign: Option<ActiveCampaign>,
 
     /// The player's roster, funds and stock carry over between campaigns.
     team_manager: TeamManager,
@@ -76,8 +80,7 @@ impl GameState {
 
         Ok(Self {
             data,
-            campaign_index: None,
-            campaign: None,
+            active_campaign: None,
             team_manager: TeamManager::default(),
             difficulty: Difficulty::default(),
             rng: rand::make_rng(),
@@ -117,7 +120,7 @@ impl GameState {
             world_layer.update(delta_time);
         }
         let context = WindowUpdateContext {
-            campaign: self.campaign.as_ref(),
+            campaign: self.active_campaign.as_ref().map(|active| &active.campaign),
         };
         self.window_manager.update(delta_time, &context);
         self.process_ui_actions();
@@ -153,12 +156,12 @@ impl GameState {
     fn handle_data_action(&mut self, action: DataAction) {
         match action {
             DataAction::AdjustCampaignStartTime(delta) => {
-                let Some(ref mut campaign) = self.campaign else {
+                let Some(active) = &mut self.active_campaign else {
                     tracing::warn!("AdjustCampaignStartTime without a campaign");
                     return;
                 };
 
-                campaign.starting_time.adjust(delta);
+                active.campaign.starting_time.adjust(delta);
             }
         }
     }
@@ -174,7 +177,8 @@ impl GameState {
             rng: &mut self.rng,
         };
 
-        if let Some(index) = self.campaign_index {
+        let current_index = self.active_campaign.as_ref().map(|active| active.index);
+        if let Some(index) = current_index {
             let campaign_def = &defs.campaign_defs[index];
 
             for action in campaign_def.post_actions.iter() {
@@ -183,7 +187,7 @@ impl GameState {
             }
         }
 
-        let Some(index) = defs.next_campaign_index(self.campaign_index) else {
+        let Some(index) = defs.next_campaign_index(current_index) else {
             return Ok(());
         };
 
@@ -194,8 +198,10 @@ impl GameState {
                 .apply_campaign_action(action, &mut context);
         }
 
-        self.campaign = Some(Campaign::new(campaign_def)?);
-        self.campaign_index = Some(index);
+        self.active_campaign = Some(ActiveCampaign {
+            index,
+            campaign: Campaign::new(campaign_def)?,
+        });
 
         Ok(())
     }
@@ -207,7 +213,7 @@ impl GameState {
         self.difficulty = difficulty;
         self.next_campaign()?;
 
-        if self.campaign.is_some() {
+        if self.active_campaign.is_some() {
             self.show_mission_planning()?;
         }
         Ok(())
@@ -229,7 +235,7 @@ impl GameState {
     fn show_mission_planning(&mut self) -> Result<(), AssetError> {
         let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
         self.replace_screen(new_mission_planning_window(
-            self.campaign.as_ref(),
+            self.active_campaign.as_ref().map(|active| &active.campaign),
             &context,
         )?);
         Ok(())
