@@ -6,8 +6,10 @@ use crate::{
     engine::storage::Handle,
     game::{
         config::{JpgShow, ObjImage, Objective},
+        data::CharacterProfile,
         ui::{
             WidgetResult,
+            dragable::{Dragable, DropRequest},
             rect::Rect,
             render::window_renderer::{Font, FontColor, WindowRenderItems},
             u32_to_color,
@@ -42,6 +44,9 @@ pub enum ListBoxItemKind {
 pub struct ListBoxItem {
     height: i32,
     pub kind: ListBoxItemKind,
+
+    /// Creates a fresh payload when dragging this item.
+    payload_factory: Option<Box<dyn Fn() -> Box<dyn Dragable>>>,
 }
 
 impl ListBoxItem {
@@ -60,6 +65,7 @@ impl ListBoxItem {
         Self {
             height: min_height.max(lines.len().max(1) as i32 * TEXT_LINE_HEIGHT),
             kind: ListBoxItemKind::Text { font, lines, color },
+            payload_factory: None,
         }
     }
 
@@ -73,7 +79,13 @@ impl ListBoxItem {
                 jpg_show: objective.jpg_show.clone(),
                 obj_imgage: objective.obj_image.clone(),
             },
+            payload_factory: None,
         }
+    }
+
+    pub fn with_drag_payload<T: Dragable>(mut self, factory: impl Fn() -> T + 'static) -> Self {
+        self.payload_factory = Some(Box::new(move || Box::new(factory())));
+        self
     }
 
     #[inline]
@@ -142,6 +154,9 @@ impl ListBoxItem {
     }
 }
 
+pub type ListBoxDropCallback =
+    Box<dyn FnMut(&mut DropRequest, Option<usize>, &mut WidgetContext<'_>)>;
+
 #[derive(Default)]
 pub struct ListBoxWidget {
     items: Vec<ListBoxItem>,
@@ -152,6 +167,8 @@ pub struct ListBoxWidget {
     /// Sibling scroll bar that is sent [`WidgetEvent::ScrollFraction`]
     /// whenever the list scrolls itself (e.g. with the mouse wheel).
     pub scroll_bar_widget: Option<Handle<Widget>>,
+
+    pub on_item_drop: Option<ListBoxDropCallback>,
 
     pub render_panel_background: bool,
     pub force_flat_background: bool,
@@ -257,6 +274,26 @@ impl ListBoxWidget {
             );
         }
     }
+
+    /// Returns the index of the row under a window-local pointer position, if
+    /// any.
+    fn item_at_position(&self, rect: Rect, position: IVec2) -> Option<usize> {
+        if self.horizontal || !rect.contains(position) {
+            return None;
+        }
+
+        let mut row_y = position.y - rect.position.y + self.scroll_offset.y;
+
+        for (index, item) in self.items.iter().enumerate() {
+            if row_y < item.height {
+                return Some(index);
+            }
+
+            row_y -= item.height;
+        }
+
+        None
+    }
 }
 
 impl WidgetBehavior for ListBoxWidget {
@@ -267,23 +304,24 @@ impl WidgetBehavior for ListBoxWidget {
         mouse_position: IVec2,
         context: &mut WidgetContext<'_>,
     ) -> WidgetResult {
-        if button != MouseButton::Left
-            || self.input_disabled
-            || self.horizontal
-            || !widget.rect.contains(mouse_position)
-        {
+        if button != MouseButton::Left || self.input_disabled {
             return WidgetResult::Ignored;
         }
 
-        let mut row_y = mouse_position.y - widget.rect.position.y + self.scroll_offset.y;
-        for (index, item) in self.items.iter().enumerate() {
-            if row_y < item.height {
-                self.set_selected_index(Some(index), context);
-                return WidgetResult::Handled;
-            }
-            row_y -= item.height;
+        let Some(index) = self.item_at_position(widget.rect, mouse_position) else {
+            return WidgetResult::Ignored;
+        };
+
+        self.set_selected_index(Some(index), context);
+
+        if let Some(ref factory) = self.items[index].payload_factory {
+            println!("with payload");
+            return WidgetResult::CaptureWithPayload(factory());
         }
-        WidgetResult::Ignored
+
+        println!("no payload");
+
+        WidgetResult::Handled
     }
 
     fn on_mouse_wheel(
@@ -329,6 +367,23 @@ impl WidgetBehavior for ListBoxWidget {
                 self.set_selected_index(index, context);
             }
             _ => {}
+        }
+    }
+
+    fn on_drop(
+        &mut self,
+        widget: &mut WidgetCommon,
+        request: &mut DropRequest,
+        context: &mut WidgetContext<'_>,
+    ) {
+        if self.input_disabled || self.horizontal {
+            return;
+        };
+
+        let index = self.item_at_position(widget.rect, request.position);
+
+        if let Some(ref mut callback) = self.on_item_drop {
+            callback(request, index, context);
         }
     }
 

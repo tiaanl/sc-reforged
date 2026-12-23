@@ -1,12 +1,15 @@
 use std::sync::Arc;
 
+use glam::IVec2;
+
 use crate::{
-    engine::assets::AssetError,
+    engine::{assets::AssetError, storage::Handle},
     game::{
-        data::{Data, team_manager::TeamManager},
+        data::{CharacterProfile, Data, team_manager::TeamManager},
         globals,
         ui::{
-            render::window_renderer::{Font, FontColor},
+            dragable::Dragable,
+            render::window_renderer::{Font, FontColor, WindowRenderItems},
             widgets::{
                 button_widget::create_button_widget,
                 list_box::{ListBoxItem, ListBoxWidget},
@@ -74,14 +77,32 @@ pub fn new_mission_hr_window(
         team_manager
             .team
             .iter()
-            .filter_map(|member| data.character_profiles.get(member.profile))
-            .map(|profile| ListBoxItem::text(profile.display_name(), Font::TwelvePoint, None))
+            .filter_map(|member| {
+                let profile = data.character_profiles.get(member.profile)?;
+
+                let handle = member.profile;
+                let name = profile.display_name().to_owned();
+
+                Some(
+                    ListBoxItem::text(name.clone(), Font::TwelvePoint, None).with_drag_payload(
+                        move || CharacterDrag {
+                            profile: handle,
+                            name: name.clone(),
+                        },
+                    ),
+                )
+            })
             .collect(),
     );
+    list_box.on_item_drop = Some(Box::new(|request, _index, _context| {
+        if let Some(character) = request.take::<CharacterDrag>() {
+            println!("Dropped character: {}", character.name);
+        }
+    }));
     /*
-      m_team->m_render_panel_background = false;
-      m_team->Set_Selection_Changed_Callback(Team_Selection_Changed, this);
-    */
+    m_team->m_render_panel_background = false;
+    m_team->Set_Selection_Changed_Callback(Team_Selection_Changed, this);
+     */
     common.push_widget(Widget::new(
         WidgetCommon::new(window_base.resolve_button_advice_rect("r_team_display", context)),
         list_box,
@@ -103,10 +124,29 @@ pub fn new_mission_hr_window(
         team_manager
             .available_characters
             .iter()
-            .filter_map(|member| data.character_profiles.get(member.profile))
-            .map(|profile| ListBoxItem::text(profile.display_name(), Font::TwelvePoint, None))
+            .filter_map(|member| {
+                let profile = data.character_profiles.get(member.profile)?;
+
+                let handle = member.profile;
+                let name = profile.display_name().to_owned();
+
+                Some(
+                    ListBoxItem::text(name.clone(), Font::TwelvePoint, None).with_drag_payload(
+                        move || CharacterDrag {
+                            profile: handle,
+                            name: name.clone(),
+                        },
+                    ),
+                )
+            })
             .collect(),
     );
+    list_box.on_item_drop = Some(Box::new(|request, _index, _context| {
+        if let Some(character) = request.take::<CharacterDrag>() {
+            println!("Dropped character: {}", character.name);
+        }
+    }));
+
     /*
       m_roster->m_render_panel_background = false;
       m_roster->m_snap_scroll_to_item_extent = true;
@@ -196,4 +236,25 @@ pub fn new_mission_hr_window(
     */
 
     Ok(Window::new(common, MissionHrWindow))
+}
+
+#[derive(Debug)]
+struct CharacterDrag {
+    profile: Handle<CharacterProfile>,
+    name: String,
+}
+
+impl Dragable for CharacterDrag {
+    fn measure(&self) -> IVec2 {
+        Font::TwelvePoint.measure_text_size(self.name.as_bytes())
+    }
+
+    fn render(&self, items: &mut WindowRenderItems) {
+        items.render_text(
+            IVec2::ZERO,
+            self.name.as_bytes(),
+            Font::TwelvePoint,
+            FontColor::Primary,
+        );
+    }
 }
