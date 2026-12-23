@@ -9,7 +9,7 @@ use crate::{
         storage::{Handle, Storage},
     },
     game::{
-        data::Data,
+        data::{Data, campaign::Campaign},
         ui::{
             WidgetResult,
             render::window_renderer::{WindowRenderItems, WindowRenderer},
@@ -20,6 +20,12 @@ use crate::{
         },
     },
 };
+
+/// Read-only game data available to windows during a frame.
+pub struct WindowUpdateContext<'a> {
+    pub data: &'a Data,
+    pub campaign: Option<&'a Campaign>,
+}
 
 /// Resolution context for [`WindowBase::layout`]: the named values that `%foo`
 /// substitutions in window-base expressions look up.
@@ -349,11 +355,11 @@ impl WindowManager {
     }
 
     /// Updates hover and advances windows using elapsed seconds.
-    pub fn update(&mut self, delta_time: f32, data: &Data) {
+    pub fn update(&mut self, delta_time: f32, context: &WindowUpdateContext<'_>) {
         self.update_hover();
         for handle in self.z_order.iter() {
             if let Some(window) = self.windows.get_mut(*handle) {
-                window.update(delta_time, data, &mut self.window_manager_context);
+                window.update(delta_time, context, &mut self.window_manager_context);
             }
         }
     }

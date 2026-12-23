@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use glam::UVec2;
+use rand::rngs::StdRng;
 
 use crate::{
     engine::{
@@ -7,7 +10,12 @@ use crate::{
         renderer::{RenderContext, RenderTarget, SurfaceDesc},
     },
     game::{
-        data::{Data, campaign::Difficulty},
+        data::{
+            Data,
+            campaign::{Campaign, Difficulty},
+            data_action::DataAction,
+            team_manager::{CampaignActionContext, TeamManager},
+        },
         ui::{
             render::window_renderer::WindowRenderer,
             windows::{
@@ -19,7 +27,7 @@ use crate::{
                 mission_hr::new_mission_hr_window,
                 mission_planning::new_mission_planning_window,
                 window::Window,
-                window_manager::{WindowLayoutContext, WindowManager},
+                window_manager::{WindowLayoutContext, WindowManager, WindowUpdateContext},
             },
         },
         world_layer::WorldLayer,
@@ -28,8 +36,19 @@ use crate::{
 
 /// The main state of the game.
 pub struct GameState {
-    /// Main data for the game.
-    data: Data,
+    data: Arc<Data>,
+
+    /// Index of the active campaign in the ordered campaign definitions.
+    campaign_index: Option<usize>,
+    campaign: Option<Campaign>,
+
+    /// The player's roster, funds and stock carry over between campaigns.
+    team_manager: TeamManager,
+
+    difficulty: Difficulty,
+
+    /// Random numbers for campaign actions and other game rules.
+    rng: StdRng,
 
     window_manager: WindowManager,
     window_renderer: WindowRenderer,
@@ -40,8 +59,9 @@ pub struct GameState {
 }
 
 impl GameState {
+    /// Loads the game definitions and opens the main menu.
     pub fn new(surface_desc: &SurfaceDesc) -> Result<Self, AssetError> {
-        let data = Data::new()?;
+        let data = Arc::new(Data::new()?);
 
         let mut window_manager = WindowManager::default();
         let window_renderer = WindowRenderer::new(surface_desc);
@@ -56,6 +76,11 @@ impl GameState {
 
         Ok(Self {
             data,
+            campaign_index: None,
+            campaign: None,
+            team_manager: TeamManager::default(),
+            difficulty: Difficulty::default(),
+            rng: rand::make_rng(),
 
             window_manager,
             window_renderer,
@@ -91,7 +116,11 @@ impl GameState {
         if let Some(world_layer) = &mut self.world_layer {
             world_layer.update(delta_time);
         }
-        self.window_manager.update(delta_time, &self.data);
+        let context = WindowUpdateContext {
+            data: &self.data,
+            campaign: self.campaign.as_ref(),
+        };
+        self.window_manager.update(delta_time, &context);
         self.process_ui_actions();
     }
 
@@ -109,7 +138,7 @@ impl GameState {
         use WindowManagerAction::*;
 
         match action {
-            DataAction(action) => self.data.action(action),
+            DataAction(action) => self.handle_data_action(action),
             Quit => tracing::info!("Quit game!"),
             StartWithDifficulty(difficulty) => self.start_with_difficulty(difficulty)?,
             StartCampaign(name) => self.start_campaign(&name)?,
@@ -121,14 +150,65 @@ impl GameState {
         Ok(())
     }
 
+    /// Applies a requested change to the current campaign.
+    fn handle_data_action(&mut self, action: DataAction) {
+        match action {
+            DataAction::AdjustCampaignStartTime(delta) => {
+                let Some(ref mut campaign) = self.campaign else {
+                    tracing::warn!("AdjustCampaignStartTime without a campaign");
+                    return;
+                };
+
+                campaign.starting_time.adjust(delta);
+            }
+        }
+    }
+
+    /// Advances to the next playable campaign, keeping the current one if none remains.
+    fn next_campaign(&mut self) -> Result<(), AssetError> {
+        let defs = &self.data.campaign_defs;
+        let mut context = CampaignActionContext {
+            character_profiles: &self.data.character_profiles,
+            inventory_object_profiles: &self.data.inventory_object_profiles,
+            difficulty: self.difficulty,
+            multiplayer: false,
+            rng: &mut self.rng,
+        };
+
+        if let Some(index) = self.campaign_index {
+            let campaign_def = &defs.campaign_defs[index];
+
+            for action in campaign_def.post_actions.iter() {
+                self.team_manager
+                    .apply_campaign_action(action, &mut context);
+            }
+        }
+
+        let Some(index) = defs.next_campaign_index(self.campaign_index) else {
+            return Ok(());
+        };
+
+        let campaign_def = &defs.campaign_defs[index];
+
+        for action in campaign_def.pre_actions.iter() {
+            self.team_manager
+                .apply_campaign_action(action, &mut context);
+        }
+
+        self.campaign = Some(Campaign::new(campaign_def)?);
+        self.campaign_index = Some(index);
+
+        Ok(())
+    }
+
     /// Opens planning once the campaign has its chosen difficulty.
     fn start_with_difficulty(&mut self, difficulty: Difficulty) -> Result<(), AssetError> {
         // Set before the campaign starts so its actions stock items for
         // the chosen difficulty.
-        self.data.difficulty = difficulty;
-        self.data.next_campaign()?;
+        self.difficulty = difficulty;
+        self.next_campaign()?;
 
-        if self.data.campaign.is_some() {
+        if self.campaign.is_some() {
             self.show_mission_planning()?;
         }
         Ok(())
@@ -149,14 +229,21 @@ impl GameState {
     /// Shows the active campaign's objectives and start time.
     fn show_mission_planning(&mut self) -> Result<(), AssetError> {
         let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
-        self.replace_screen(new_mission_planning_window(&self.data, &context)?);
+        self.replace_screen(new_mission_planning_window(
+            self.campaign.as_ref(),
+            &context,
+        )?);
         Ok(())
     }
 
     /// Opens the team management screen.
     fn show_mission_hr(&mut self) -> Result<(), AssetError> {
         let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
-        self.replace_screen(new_mission_hr_window(&self.data, &context)?);
+        self.replace_screen(new_mission_hr_window(
+            &self.data,
+            &self.team_manager,
+            &context,
+        )?);
         Ok(())
     }
 
@@ -167,6 +254,7 @@ impl GameState {
         Ok(())
     }
 
+    /// Draws the active world and the UI on top of it.
     pub fn render(&mut self, render_context: &mut RenderContext, render_target: &RenderTarget) {
         if let Some(world_layer) = &mut self.world_layer {
             world_layer.render(render_context, render_target);
@@ -178,8 +266,9 @@ impl GameState {
             .render(render_context, render_target, &mut self.window_renderer);
     }
 
+    /// Advances campaign selection for a start request.
     fn start_campaign(&mut self, _name: &str) -> Result<(), AssetError> {
-        self.data.next_campaign()?;
+        self.next_campaign()?;
 
         /*
         tracing::info!("Starting campaign: {name}");

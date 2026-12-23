@@ -27,7 +27,8 @@ use crate::{
                 widget_event::{QueuedWidgetEvent, WidgetContext, WidgetEvent, WidgetEventQueue},
             },
             windows::{
-                window_manager::WindowLayoutContext, window_manager_context::WindowManagerContext,
+                window_manager::{WindowLayoutContext, WindowUpdateContext},
+                window_manager_context::WindowManagerContext,
             },
         },
     },
@@ -40,10 +41,8 @@ const MAX_EVENT_PASSES: usize = 8;
 
 pub trait WindowBehavior {
     /// Allow each [Window] to have its own update behavior.
-    fn update(&mut self, window: &mut WindowCommon, delta: f32, data: &Data) {
-        let _ = window;
-        let _ = delta;
-        window.update_widgets(delta, data);
+    fn update(&mut self, window: &mut WindowCommon, delta: f32, context: &WindowUpdateContext<'_>) {
+        window.update_widgets(delta, context.data);
     }
 
     /// Allows each [Window] to have its own render behavior.
@@ -302,8 +301,13 @@ impl Window {
 
     /// Advances the window and delivers any widget events queued while doing
     /// so.
-    pub fn update(&mut self, delta: f32, data: &Data, context: &mut WindowManagerContext) {
-        self.behavior.update(&mut self.common, delta, data);
+    pub fn update(
+        &mut self,
+        delta: f32,
+        update: &WindowUpdateContext<'_>,
+        context: &mut WindowManagerContext,
+    ) {
+        self.behavior.update(&mut self.common, delta, update);
         self.dispatch_events(context);
     }
 

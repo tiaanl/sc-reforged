@@ -4,7 +4,10 @@ use crate::{
     engine::{assets::AssetError, storage::Handle},
     game::{
         config::JpgShow,
-        data::{Data, campaign::GameTime, data_action::DataAction},
+        data::{
+            campaign::{Campaign, GameTime},
+            data_action::DataAction,
+        },
         globals,
         ui::{
             render::window_renderer::{Font, FontColor},
@@ -22,7 +25,7 @@ use crate::{
             windows::{
                 actions::WindowManagerAction,
                 window::{Window, WindowBehavior, WindowCommon},
-                window_manager::WindowLayoutContext,
+                window_manager::{WindowLayoutContext, WindowUpdateContext},
             },
         },
     },
@@ -96,12 +99,12 @@ impl MissionPlanningBehavior {
 }
 
 impl WindowBehavior for MissionPlanningBehavior {
-    fn update(&mut self, window: &mut WindowCommon, delta: f32, data: &Data) {
-        window.update_widgets(delta, data);
+    fn update(&mut self, window: &mut WindowCommon, delta: f32, context: &WindowUpdateContext<'_>) {
+        window.update_widgets(delta, context.data);
 
         if let Some(start_time_widget) = self.start_time_widget
             && let Some(start_time) = window.widgets.get_mut(start_time_widget)
-            && let Some(campaign) = data.campaign.as_ref()
+            && let Some(campaign) = context.campaign
             && let Some(time_display) = start_time.behavior_mut::<TimeDisplayWidget>()
         {
             time_display.time = campaign.starting_time;
@@ -135,7 +138,7 @@ impl WindowBehavior for MissionPlanningBehavior {
 
 /// Loads the campaign objectives and builds the mission-planning window.
 pub fn new_mission_planning_window(
-    data: &Data,
+    campaign: Option<&Campaign>,
     context: &WindowLayoutContext,
 ) -> Result<Window, AssetError> {
     let window_base = globals::window_bases().get("mission_planning")?;
@@ -157,7 +160,7 @@ pub fn new_mission_planning_window(
     let objective_list = {
         let mut behavior = ListBoxWidget::vertical();
 
-        if let Some(ref campaign) = data.campaign {
+        if let Some(campaign) = campaign {
             behavior.set_items(
                 campaign
                     .objectives
@@ -264,12 +267,9 @@ pub fn new_mission_planning_window(
         common,
         MissionPlanningBehavior {
             objective_list,
-            objective_image_path: PathBuf::from("textures").join("campaign_specific").join(
-                match data.campaign {
-                    Some(ref campaign) => &campaign.base_name,
-                    None => "",
-                },
-            ),
+            objective_image_path: PathBuf::from("textures")
+                .join("campaign_specific")
+                .join(campaign.map_or("", |campaign| campaign.base_name.as_str())),
             image,
             start_time_widget,
             time_forward,

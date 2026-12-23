@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::{
     engine::assets::AssetError,
     game::{
-        data::Data,
+        data::{Data, team_manager::TeamManager},
         globals,
         ui::{
             render::window_renderer::{Font, FontColor},
@@ -29,6 +29,7 @@ impl WindowBehavior for MissionHrWindow {}
 /// Builds the team management window using the current team and its profiles.
 pub fn new_mission_hr_window(
     data: &Data,
+    team_manager: &TeamManager,
     context: &WindowLayoutContext,
 ) -> Result<Window, AssetError> {
     let window_base = globals::window_bases().get("mission_hr")?;
@@ -62,7 +63,7 @@ pub fn new_mission_hr_window(
     common.push_widget(Widget::new(
         WidgetCommon::new(window_base.resolve_button_advice_rect("r_team_funds", context)),
         TextDisplayWidget::new(
-            format!("{}", data.team_manager.available_funds).as_bytes(),
+            format!("{}", team_manager.available_funds).as_bytes(),
             Font::FifteenPoint,
             FontColor::Primary,
         ),
@@ -70,7 +71,7 @@ pub fn new_mission_hr_window(
 
     let mut list_box = ListBoxWidget::vertical();
     list_box.set_items(
-        data.team_manager
+        team_manager
             .team
             .iter()
             .filter_map(|member| data.character_profiles.get(member.profile))
@@ -89,7 +90,7 @@ pub fn new_mission_hr_window(
     common.push_widget(Widget::new(
         WidgetCommon::new(window_base.resolve_button_advice_rect("r_team_cost", context)),
         TextDisplayWidget::new(
-            format!("{}", data.team_manager.team_cost).as_bytes(),
+            format!("{}", team_manager.team_cost).as_bytes(),
             Font::FifteenPoint,
             FontColor::Primary,
         ),
@@ -99,7 +100,7 @@ pub fn new_mission_hr_window(
 
     let mut list_box = ListBoxWidget::vertical();
     list_box.set_items(
-        data.team_manager
+        team_manager
             .available_characters
             .iter()
             .filter_map(|member| data.character_profiles.get(member.profile))
