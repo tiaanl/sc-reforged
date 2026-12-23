@@ -5,7 +5,7 @@ use glam::IVec2;
 use crate::{
     engine::{assets::AssetError, storage::Handle},
     game::{
-        data::{CharacterProfile, Data, team_manager::TeamManager},
+        data::{CharacterProfile, Data, data_action::DataAction, team_manager::TeamManager},
         globals,
         ui::{
             dragable::Dragable,
@@ -19,15 +19,26 @@ use crate::{
             windows::{
                 actions::WindowManagerAction,
                 window::{Window, WindowBehavior, WindowCommon},
-                window_manager::WindowLayoutContext,
+                window_manager::{WindowLayoutContext, WindowUpdateContext},
             },
         },
     },
 };
 
-pub struct MissionHrWindow;
+pub struct MissionHrWindow {
+    /// Widget showing the cost of the current team.
+    team_cost: Handle<Widget>,
+}
 
-impl WindowBehavior for MissionHrWindow {}
+impl WindowBehavior for MissionHrWindow {
+    /// Hides the team cost when there are no hire costs to display.
+    fn update(&mut self, window: &mut WindowCommon, delta: f32, context: &WindowUpdateContext<'_>) {
+        window.update_widgets(delta);
+        if let Some(widget) = window.widgets.get_mut(self.team_cost) {
+            widget.common.visible = context.team_manager.team_cost != 0;
+        }
+    }
+}
 
 /// Builds the team management window using the current team and its profiles.
 pub fn new_mission_hr_window(
@@ -94,9 +105,11 @@ pub fn new_mission_hr_window(
             })
             .collect(),
     );
-    list_box.on_item_drop = Some(Box::new(|request, _index, _context| {
+    list_box.on_item_drop = Some(Box::new(|request, _index, context| {
         if let Some(character) = request.take::<CharacterDrag>() {
-            println!("Dropped character: {}", character.name);
+            context.post_action(WindowManagerAction::DataAction(DataAction::HireCharacter(
+                character.profile,
+            )));
         }
     }));
     /*
@@ -108,16 +121,18 @@ pub fn new_mission_hr_window(
         list_box,
     ));
 
-    common.push_widget(Widget::new(
-        WidgetCommon::new(window_base.resolve_button_advice_rect("r_team_cost", context)),
+    let team_cost = common.push_widget(Widget::new(
+        WidgetCommon {
+            rect: window_base.resolve_button_advice_rect("r_team_cost", context),
+            visible: team_manager.team_cost != 0,
+            ..Default::default()
+        },
         TextDisplayWidget::new(
             format!("{}", team_manager.team_cost).as_bytes(),
             Font::FifteenPoint,
             FontColor::Primary,
         ),
     ));
-
-    // TODO: If the team_cost == 0, hide the widget.
 
     let mut list_box = ListBoxWidget::vertical();
     list_box.set_items(
@@ -141,9 +156,11 @@ pub fn new_mission_hr_window(
             })
             .collect(),
     );
-    list_box.on_item_drop = Some(Box::new(|request, _index, _context| {
-        if let Some(character) = request.take::<CharacterDrag>() {
-            println!("Dropped character: {}", character.name);
+    list_box.on_item_drop = Some(Box::new(|request, _index, context| {
+        if let Some(drag) = request.take::<CharacterDrag>() {
+            context.post_action(WindowManagerAction::DataAction(
+                DataAction::DismissCharacter(drag.profile),
+            ));
         }
     }));
 
@@ -235,7 +252,7 @@ pub fn new_mission_hr_window(
       Populate_Roster();
     */
 
-    Ok(Window::new(common, MissionHrWindow))
+    Ok(Window::new(common, MissionHrWindow { team_cost }))
 }
 
 #[derive(Debug)]

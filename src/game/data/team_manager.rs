@@ -9,7 +9,7 @@ use crate::{
     game::{
         assets::{config::campaign_def::Action, model::Model},
         data::{
-            BodyType, CharacterProfile, CharacterProfiles, EquipmentChoice,
+            BodyType, CharacterProfile, CharacterProfiles, Data, EquipmentChoice,
             InventoryObjectProfiles, Skills,
             campaign::{Difficulty, GameTime},
             inventory::{BACKPACK_SLOT, Inventory, InventoryItem},
@@ -103,7 +103,7 @@ impl CharacterContext {
     }
 }
 
-/// Game data and settings that campaign actions read while changing the team.
+/// Game data and settings used by campaign actions and team management.
 pub struct CampaignActionContext<'a> {
     pub character_profiles: &'a CharacterProfiles,
     pub inventory_object_profiles: &'a InventoryObjectProfiles,
@@ -113,6 +113,19 @@ pub struct CampaignActionContext<'a> {
     pub multiplayer: bool,
     /// Drives random dealer stock and random starting equipment.
     pub rng: &'a mut StdRng,
+}
+
+impl<'a> CampaignActionContext<'a> {
+    /// Uses the current difficulty and game RNG for single-player team changes.
+    pub fn single_player(data: &'a Data, difficulty: Difficulty, rng: &'a mut StdRng) -> Self {
+        Self {
+            character_profiles: &data.character_profiles,
+            inventory_object_profiles: &data.inventory_object_profiles,
+            difficulty,
+            multiplayer: false,
+            rng,
+        }
+    }
 }
 
 /// The player's characters, equipment, dealer stock and funds.
@@ -189,8 +202,12 @@ impl TeamManager {
             }
 
             Action::HireMerc { merc_name } => {
-                if !context.multiplayer && !self.hire_character(merc_name, context) {
-                    tracing::warn!("Could not hire {merc_name}; they must be on the roster first");
+                if !context.multiplayer {
+                    let handle = context.character_profiles.get_handle_by_key(merc_name);
+
+                    if !handle.is_some_and(|handle| self.hire_character(handle, context)) {
+                        tracing::warn!("Could not hire {merc_name}!");
+                    }
                 }
             }
 
@@ -285,12 +302,11 @@ impl TeamManager {
             return false;
         };
 
-        if let Some(index) = position_of(&self.team, handle) {
-            if release_if_hired {
-                let character = self.team.remove(index);
-                self.recalculate_team_cost();
-                insert_sorted(&mut self.available_characters, character, profiles);
+        if release_if_hired {
+            if self.return_to_roster(handle, profiles) {
+                return false;
             }
+        } else if position_of(&self.team, handle).is_some() {
             return false;
         }
 
@@ -329,26 +345,60 @@ impl TeamManager {
     /// and equips them from the team's equipment.
     ///
     /// Returns false if the character is not on the roster or already hired.
-    pub fn hire_character(&mut self, name: &str, context: &mut CampaignActionContext) -> bool {
+    pub fn hire_character(
+        &mut self,
+        handle: Handle<CharacterProfile>,
+        context: &mut CampaignActionContext,
+    ) -> bool {
         let profiles = context.character_profiles;
-        let Some(handle) = profiles.get_handle_by_key(name) else {
+
+        let Some(profile) = profiles.get(handle) else {
             return false;
         };
+
         if position_of(&self.team, handle).is_some()
             || position_of(&self.other_team, handle).is_some()
         {
             return false;
         }
+
         let Some(index) = position_of(&self.available_characters, handle) else {
             return false;
         };
 
         let mut character = self.available_characters.remove(index);
-        let profile = profiles.get(handle).expect("handle from the same profiles");
+
         self.equip_from_profile(&mut character, profile, context);
 
         insert_sorted(&mut self.team, character, profiles);
         self.recalculate_team_cost();
+
+        true
+    }
+
+    /// Returns a local team member to the sorted roster with their inventory
+    /// intact and refunds their hire cost. Returns false if they aren't on the team.
+    pub fn dismiss_character(
+        &mut self,
+        handle: Handle<CharacterProfile>,
+        context: &mut CampaignActionContext,
+    ) -> bool {
+        self.return_to_roster(handle, context.character_profiles)
+    }
+
+    /// Moves a local team member back to the roster during dismissal or roster setup.
+    fn return_to_roster(
+        &mut self,
+        handle: Handle<CharacterProfile>,
+        profiles: &CharacterProfiles,
+    ) -> bool {
+        let Some(index) = position_of(&self.team, handle) else {
+            return false;
+        };
+
+        let character = self.team.remove(index);
+        self.recalculate_team_cost();
+        insert_sorted(&mut self.available_characters, character, profiles);
         true
     }
 
@@ -573,6 +623,21 @@ mod tests {
         profiles
     }
 
+    /// Builds a single-player context for tests at normal difficulty.
+    fn test_context<'a>(
+        chars: &'a CharacterProfiles,
+        objs: &'a InventoryObjectProfiles,
+        rng: &'a mut StdRng,
+    ) -> CampaignActionContext<'a> {
+        CampaignActionContext {
+            character_profiles: chars,
+            inventory_object_profiles: objs,
+            difficulty: Difficulty::Normal,
+            multiplayer: false,
+            rng,
+        }
+    }
+
     /// Applies actions with the given data at normal difficulty.
     fn apply(
         team: &mut TeamManager,
@@ -581,13 +646,7 @@ mod tests {
         objs: &InventoryObjectProfiles,
     ) {
         let mut rng = StdRng::seed_from_u64(0);
-        let mut context = CampaignActionContext {
-            character_profiles: chars,
-            inventory_object_profiles: objs,
-            difficulty: Difficulty::Normal,
-            multiplayer: false,
-            rng: &mut rng,
-        };
+        let mut context = test_context(chars, objs, &mut rng);
         for action in actions {
             team.apply_campaign_action(action, &mut context);
         }
@@ -719,6 +778,34 @@ mod tests {
             "excess bullets return to the team"
         );
         assert_eq!(team.equipment.items[0].quantity, 20);
+    }
+
+    #[test]
+    fn dismissal_refunds_only_the_dismissed_member_and_preserves_equipment() {
+        let (chars, objs) = (characters(), objects());
+        let mut team = TeamManager::default();
+        let mut rng = StdRng::seed_from_u64(0);
+        let mut context = test_context(&chars, &objs, &mut rng);
+        team.available_funds = 5000;
+        team.player_stock_explicit("Rifle", 1, &context);
+        team.make_all_characters_available(&chars);
+
+        let john = chars.get_handle_by_key("John").unwrap();
+        let lewis = chars.get_handle_by_key("Lewis").unwrap();
+        assert!(team.hire_character(john, &mut context));
+        assert!(team.hire_character(lewis, &mut context));
+        assert_eq!(team.available_funds, 3250);
+        assert!(team.dismiss_character(john, &mut context));
+        assert!(!team.dismiss_character(john, &mut context));
+        assert_eq!(team.team.len(), 1);
+        assert_eq!(team.team_cost, 750);
+        assert_eq!(team.available_funds, 4250);
+        assert_eq!(team.available_characters.len(), 1);
+        let dismissed = &team.available_characters[0];
+        assert_eq!(dismissed.profile, john);
+        assert_eq!(dismissed.inventory.items.len(), 1);
+        assert_eq!(dismissed.inventory.items[0].hash, hash("Rifle"));
+        assert!(team.equipment.items.is_empty());
     }
 
     #[test]

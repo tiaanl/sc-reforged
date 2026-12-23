@@ -222,6 +222,10 @@ impl Widget {
 
     /// Queues the widget's draw items within the window's origin scope.
     pub fn render(&mut self, render_items: &mut WindowRenderItems) {
+        if !self.common.visible {
+            return;
+        }
+
         self.behavior.render(&mut self.common, render_items)
     }
 }

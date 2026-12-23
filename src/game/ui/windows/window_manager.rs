@@ -9,7 +9,7 @@ use crate::{
         storage::{Handle, Storage},
     },
     game::{
-        data::campaign::Campaign,
+        data::{campaign::Campaign, team_manager::TeamManager},
         ui::{
             WidgetResult,
             dragable::{Dragable, DropRequest},
@@ -24,6 +24,7 @@ use crate::{
 
 /// Read-only game data available to windows during a frame.
 pub struct WindowUpdateContext<'a> {
+    pub team_manager: &'a TeamManager,
     pub campaign: Option<&'a Campaign>,
 }
 

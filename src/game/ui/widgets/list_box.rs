@@ -6,7 +6,6 @@ use crate::{
     engine::storage::Handle,
     game::{
         config::{JpgShow, ObjImage, Objective},
-        data::CharacterProfile,
         ui::{
             WidgetResult,
             dragable::{Dragable, DropRequest},
@@ -315,11 +314,8 @@ impl WidgetBehavior for ListBoxWidget {
         self.set_selected_index(Some(index), context);
 
         if let Some(ref factory) = self.items[index].payload_factory {
-            println!("with payload");
             return WidgetResult::CaptureWithPayload(factory());
         }
-
-        println!("no payload");
 
         WidgetResult::Handled
     }

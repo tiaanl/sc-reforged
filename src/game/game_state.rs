@@ -67,6 +67,14 @@ impl GameState {
     pub fn new(surface_desc: &SurfaceDesc) -> Result<Self, AssetError> {
         let data = Arc::new(Data::new()?);
 
+        let team_manager = {
+            // TODO: Don't make all character available at start. This is just
+            //       for testing.
+            let mut team_manager = TeamManager::default();
+            team_manager.make_all_characters_available(&data.character_profiles);
+            team_manager
+        };
+
         let mut window_manager = WindowManager::default();
         let window_renderer = WindowRenderer::new(surface_desc);
 
@@ -81,7 +89,7 @@ impl GameState {
         Ok(Self {
             data,
             active_campaign: None,
-            team_manager: TeamManager::default(),
+            team_manager,
             difficulty: Difficulty::default(),
             rng: rand::make_rng(),
 
@@ -120,6 +128,7 @@ impl GameState {
             world_layer.update(delta_time);
         }
         let context = WindowUpdateContext {
+            team_manager: &self.team_manager,
             campaign: self.active_campaign.as_ref().map(|active| &active.campaign),
         };
         self.window_manager.update(delta_time, &context);
@@ -140,7 +149,7 @@ impl GameState {
         use WindowManagerAction::*;
 
         match action {
-            DataAction(action) => self.handle_data_action(action),
+            DataAction(action) => self.handle_data_action(action)?,
             Quit => tracing::info!("Quit game!"),
             StartWithDifficulty(difficulty) => self.start_with_difficulty(difficulty)?,
             StartCampaign(name) => self.start_campaign(&name)?,
@@ -152,30 +161,49 @@ impl GameState {
         Ok(())
     }
 
-    /// Applies a requested change to the current campaign.
-    fn handle_data_action(&mut self, action: DataAction) {
+    /// Applies a campaign or team change and refreshes HR when the team changes.
+    fn handle_data_action(&mut self, action: DataAction) -> Result<(), AssetError> {
         match action {
             DataAction::AdjustCampaignStartTime(delta) => {
                 let Some(active) = &mut self.active_campaign else {
                     tracing::warn!("AdjustCampaignStartTime without a campaign");
-                    return;
+                    return Ok(());
                 };
 
                 active.campaign.starting_time.adjust(delta);
             }
+
+            DataAction::HireCharacter(profile) => {
+                let mut context = CampaignActionContext::single_player(
+                    &self.data,
+                    self.difficulty,
+                    &mut self.rng,
+                );
+                if self.team_manager.hire_character(profile, &mut context) {
+                    self.show_mission_hr()?;
+                }
+            }
+
+            DataAction::DismissCharacter(profile) => {
+                let mut context = CampaignActionContext::single_player(
+                    &self.data,
+                    self.difficulty,
+                    &mut self.rng,
+                );
+                if self.team_manager.dismiss_character(profile, &mut context) {
+                    self.show_mission_hr()?;
+                }
+            }
         }
+
+        Ok(())
     }
 
     /// Advances to the next playable campaign, keeping the current one if none remains.
     fn next_campaign(&mut self) -> Result<(), AssetError> {
         let defs = &self.data.campaign_defs;
-        let mut context = CampaignActionContext {
-            character_profiles: &self.data.character_profiles,
-            inventory_object_profiles: &self.data.inventory_object_profiles,
-            difficulty: self.difficulty,
-            multiplayer: false,
-            rng: &mut self.rng,
-        };
+        let mut context =
+            CampaignActionContext::single_player(&self.data, self.difficulty, &mut self.rng);
 
         let current_index = self.active_campaign.as_ref().map(|active| active.index);
         if let Some(index) = current_index {
