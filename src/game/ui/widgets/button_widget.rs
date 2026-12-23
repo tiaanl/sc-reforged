@@ -7,7 +7,6 @@ use crate::{
     game::{
         assets::sprites::Sprite3d,
         config::window_base::WindowBase,
-        data::Data,
         globals,
         ui::{
             WidgetResult,
@@ -190,8 +189,8 @@ impl WidgetBehavior for ButtonWidgetBehavior {
         self.text_button.on_mouse_leave(widget)
     }
 
-    fn update(&mut self, widget: &mut WidgetCommon, delta_time: f32, data: &Data) {
-        self.text_button.update(widget, delta_time, data)
+    fn update(&mut self, widget: &mut WidgetCommon, delta_time: f32) {
+        self.text_button.update(widget, delta_time)
     }
 
     fn render(&mut self, widget: &mut WidgetCommon, items: &mut WindowRenderItems) {

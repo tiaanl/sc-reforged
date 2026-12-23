@@ -117,7 +117,6 @@ impl GameState {
             world_layer.update(delta_time);
         }
         let context = WindowUpdateContext {
-            data: &self.data,
             campaign: self.campaign.as_ref(),
         };
         self.window_manager.update(delta_time, &context);

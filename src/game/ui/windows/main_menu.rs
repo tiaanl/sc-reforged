@@ -101,8 +101,13 @@ impl MainMenuBehavior {
 }
 
 impl WindowBehavior for MainMenuBehavior {
-    fn update(&mut self, window: &mut WindowCommon, delta: f32, context: &WindowUpdateContext<'_>) {
-        window.update_widgets(delta, context.data);
+    fn update(
+        &mut self,
+        window: &mut WindowCommon,
+        delta: f32,
+        _context: &WindowUpdateContext<'_>,
+    ) {
+        window.update_widgets(delta);
 
         if self.frames.len() < 2 {
             return;

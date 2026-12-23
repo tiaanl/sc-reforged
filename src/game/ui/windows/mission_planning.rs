@@ -100,7 +100,7 @@ impl MissionPlanningBehavior {
 
 impl WindowBehavior for MissionPlanningBehavior {
     fn update(&mut self, window: &mut WindowCommon, delta: f32, context: &WindowUpdateContext<'_>) {
-        window.update_widgets(delta, context.data);
+        window.update_widgets(delta);
 
         if let Some(start_time_widget) = self.start_time_widget
             && let Some(start_time) = window.widgets.get_mut(start_time_widget)

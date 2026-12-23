@@ -9,7 +9,7 @@ use crate::{
         storage::{Handle, Storage},
     },
     game::{
-        data::{Data, campaign::Campaign},
+        data::campaign::Campaign,
         ui::{
             WidgetResult,
             render::window_renderer::{WindowRenderItems, WindowRenderer},
@@ -23,7 +23,6 @@ use crate::{
 
 /// Read-only game data available to windows during a frame.
 pub struct WindowUpdateContext<'a> {
-    pub data: &'a Data,
     pub campaign: Option<&'a Campaign>,
 }
 
