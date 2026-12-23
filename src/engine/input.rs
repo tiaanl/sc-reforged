@@ -14,6 +14,8 @@ pub use winit::keyboard::KeyCode;
 /// A high-level input event derived from winit window events.
 #[derive(Clone, Debug)]
 pub enum InputEvent {
+    /// The window lost focus and may miss subsequent button or key releases.
+    FocusLost,
     MouseMove(UVec2),
     MouseDown(MouseButton),
     MouseWheel(f32),
@@ -26,6 +28,7 @@ pub enum InputEvent {
 /// Converts a winit `WindowEvent` into an `InputEvent`, if applicable.
 pub fn translate_window_event(event: &WindowEvent) -> Option<InputEvent> {
     match event {
+        WindowEvent::Focused(false) => Some(InputEvent::FocusLost),
         WindowEvent::KeyboardInput { event, .. } if !event.repeat => {
             let PhysicalKey::Code(key) = event.physical_key else {
                 return None;
@@ -89,6 +92,7 @@ impl InputState {
     /// Apply a single input event, updating the accumulated state.
     pub fn apply(&mut self, event: &InputEvent) {
         match *event {
+            InputEvent::FocusLost => *self = Self::default(),
             InputEvent::KeyDown(key) => {
                 self.key_pressed.insert(key);
                 self.key_just_pressed.insert(key);
@@ -162,5 +166,31 @@ impl InputState {
 
     pub fn wheel_delta(&self) -> f32 {
         self.wheel_delta
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_loss_clears_held_and_pending_input_without_synthesizing_releases() {
+        let mut state = InputState::default();
+        state.apply(&InputEvent::MouseMove(UVec2::new(12, 24)));
+        state.apply(&InputEvent::KeyDown(KeyCode::KeyW));
+        state.apply(&InputEvent::MouseDown(MouseButton::Left));
+        state.apply(&InputEvent::MouseWheel(1.0));
+
+        let event = translate_window_event(&WindowEvent::Focused(false)).unwrap();
+        state.apply(&event);
+
+        assert!(state.mouse_position().is_none());
+        assert!(!state.key_pressed(KeyCode::KeyW));
+        assert!(!state.key_just_pressed(KeyCode::KeyW));
+        assert!(!state.mouse_pressed(MouseButton::Left));
+        assert!(!state.mouse_just_pressed(MouseButton::Left));
+        assert!(!state.mouse_just_released(MouseButton::Left));
+        assert_eq!(state.wheel_delta(), 0.0);
+        assert!(translate_window_event(&WindowEvent::Focused(true)).is_none());
     }
 }

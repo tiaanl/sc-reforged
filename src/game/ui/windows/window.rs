@@ -14,6 +14,7 @@ use crate::{
         globals,
         ui::{
             WidgetResult,
+            dragable::DropRequest,
             geometries::{Geometries, GeometryBase, GeometryTiled},
             rect::Rect,
             render::{
@@ -95,8 +96,8 @@ pub struct WindowCommon {
     /// Widget handles in bottom-to-top z-order.
     pub z_order: Vec<Handle<Widget>>,
 
-    /// The widget that captured the mouse on mouse-down, if any. The window
-    /// manager tracks which button it was.
+    /// The widget awaiting a captured release. The window manager tracks
+    /// the initiating button and handles payload drags separately.
     pub capture_widget: Option<Handle<Widget>>,
 
     /// Events waiting to be delivered to this window's widgets or behavior.
@@ -220,9 +221,9 @@ impl Window {
         }
     }
 
-    /// Sends a press of `button` to the topmost input widget at the
-    /// window-local `position`. If the widget captures the mouse, it receives
-    /// the matching [`Self::on_mouse_up`].
+    /// Sends a press to the topmost input widget at the window-local position.
+    /// Only [`WidgetResult::Capture`] reserves the widget for [`Self::on_mouse_up`].
+    /// Drag payloads pass directly to the window manager.
     pub fn on_mouse_down(
         &mut self,
         button: MouseButton,
@@ -248,10 +249,9 @@ impl Window {
 
     /// Releases the widget that captured the press of `button`.
     ///
-    /// `position` is window-local, or `None` if the pointer is no longer over
-    /// the surface. The captured widget only receives the mouse-up (and so
-    /// activates) when the release is inside both the window and the widget;
-    /// otherwise it is told the pointer left so it can drop its pressed state.
+    /// The captured widget receives a mouse-up only when the window-local
+    /// position is inside both the window and the widget. A release outside
+    /// either boundary or cancellation with `None` calls [`Widget::on_mouse_leave`].
     pub fn on_mouse_up(
         &mut self,
         button: MouseButton,
@@ -298,6 +298,19 @@ impl Window {
         self.call_widget(handle, context, |widget, context| {
             widget.on_mouse_wheel(wheel_steps, context)
         })
+    }
+
+    /// Offers a payload to the topmost input widget at the window-local drop
+    /// position.
+    pub fn on_drop(&mut self, request: &mut DropRequest, context: &mut WindowManagerContext) {
+        let Some(handle) = self.top_level_input_widget(request.position) else {
+            return;
+        };
+
+        self.call_widget(handle, context, |widget, context| {
+            widget.on_drop(request, context);
+            WidgetResult::Handled
+        });
     }
 
     /// Advances the window and delivers any widget events queued while doing

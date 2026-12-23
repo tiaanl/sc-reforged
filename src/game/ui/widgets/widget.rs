@@ -6,18 +6,18 @@ use winit::event::MouseButton;
 
 use crate::game::ui::{
     WidgetResult,
+    dragable::DropRequest,
     rect::Rect,
     render::window_renderer::WindowRenderItems,
     widgets::widget_event::{WidgetContext, WidgetEvent},
 };
 
 pub trait WidgetBehavior: Any {
-    /// Handles a press of `button` at the window-local `position`. Return
-    /// [`WidgetResult::Capture`] to receive the matching [`Self::on_mouse_up`]
-    /// (or [`Self::on_mouse_leave`] if the release happens away from the
-    /// widget). Every mouse button is delivered, so widgets should ignore the
-    /// buttons they don't use. While one button is captured, other buttons
-    /// are ignored.
+    /// Handles a press at the window-local `position`. Ignore unused buttons.
+    /// Return [`WidgetResult::Capture`] to receive [`Self::on_mouse_up`] or
+    /// [`Self::on_mouse_leave`] on cancellation. Return
+    /// [`WidgetResult::CaptureWithPayload`] to start a drag. The widget under
+    /// the pointer on release receives [`Self::on_drop`].
     fn on_mouse_down(
         &mut self,
         widget: &mut WidgetCommon,
@@ -60,9 +60,8 @@ pub trait WidgetBehavior: Any {
         WidgetResult::Ignored
     }
 
-    /// Called when the widget holds the mouse capture and the pointer is no
-    /// longer over it, e.g. when the primary button is released outside the
-    /// widget. Widgets should drop any pressed state here without activating.
+    /// Called when a capture is cancelled or the button is released outside
+    /// the widget. Clear any pressed state without activating the widget.
     fn on_mouse_leave(&mut self, widget: &mut WidgetCommon) {
         let _ = widget;
     }
@@ -77,6 +76,19 @@ pub trait WidgetBehavior: Any {
     ) {
         let _ = widget;
         let _ = event;
+        let _ = context;
+    }
+
+    /// Offers a payload at a window-local position. Call [`DropRequest::take`]
+    /// to accept the drop. The default behavior leaves the payload unclaimed.
+    fn on_drop(
+        &mut self,
+        widget: &mut WidgetCommon,
+        request: &mut DropRequest,
+        context: &mut WidgetContext<'_>,
+    ) {
+        let _ = widget;
+        let _ = request;
         let _ = context;
     }
 
@@ -188,8 +200,7 @@ impl Widget {
             .on_mouse_wheel(&mut self.common, wheel_steps, context)
     }
 
-    /// Tells the widget that the pointer left it while it held the mouse
-    /// capture.
+    /// Cancels the widget's pressed state without activating it.
     pub fn on_mouse_leave(&mut self) {
         self.behavior.on_mouse_leave(&mut self.common);
     }
@@ -197,6 +208,11 @@ impl Widget {
     /// Delivers an event to the widget's behavior.
     pub fn on_event(&mut self, event: &WidgetEvent, context: &mut WidgetContext<'_>) {
         self.behavior.on_event(&mut self.common, event, context)
+    }
+
+    /// Offers the drop request to the widget's behavior.
+    pub fn on_drop(&mut self, request: &mut DropRequest, context: &mut WidgetContext<'_>) {
+        self.behavior.on_drop(&mut self.common, request, context)
     }
 
     /// Advances the widget by the elapsed time in seconds.

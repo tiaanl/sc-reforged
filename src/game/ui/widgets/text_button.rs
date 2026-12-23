@@ -46,7 +46,6 @@ impl WidgetBehavior for TextButtonBehavior {
 
         // TODO: sound_manager().play_sound(5);
 
-        // TODO: Capture or CaptureWithPayload.
         WidgetResult::Capture
     }
 

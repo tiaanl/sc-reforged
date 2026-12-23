@@ -1,3 +1,4 @@
+pub mod dragable;
 pub mod geometries;
 pub mod interface_textures;
 pub mod render;
@@ -8,6 +9,8 @@ pub mod windows;
 pub mod rect;
 
 use glam::Vec4;
+
+use crate::game::ui::dragable::Dragable;
 
 /// Converts a Direct3D-style `0xAARRGGBB` color to normalized RGBA.
 #[inline]
@@ -22,15 +25,19 @@ pub const fn u32_to_color(value: u32) -> Vec4 {
     )
 }
 
+/// A widget's response to input. Only a mouse press can start a capture or drag.
 #[derive(Debug)]
 pub enum WidgetResult {
     Ignored,
     Handled,
+    /// Route the matching release back to the widget that handled the press.
     Capture,
-    CaptureWithPayload,
+    /// Offer the payload to the widget under the pointer on release.
+    CaptureWithPayload(Box<dyn Dragable>),
 }
 
 impl WidgetResult {
+    /// Returns whether the widget ignored the input.
     #[inline]
     pub fn ignored(&self) -> bool {
         matches!(self, Self::Ignored)
