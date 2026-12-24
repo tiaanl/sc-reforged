@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::Arc};
+use std::path::PathBuf;
 
 use glam::{IVec2, Vec2, Vec4};
 
@@ -13,7 +13,7 @@ use crate::{
             widgets::main_menu_button::{ButtonLayer, create_main_menu_button},
             windows::{
                 actions::WindowManagerAction,
-                window::{Window, WindowBehavior},
+                window::WindowBehavior,
                 window_manager::{WindowLayoutContext, WindowUpdateContext},
             },
         },
@@ -123,16 +123,13 @@ impl WindowBehavior for MainMenuBehavior {
     }
 }
 
-pub fn new_main_menu_window(context: &WindowLayoutContext) -> Result<Window, AssetError> {
-    let window_base = globals::window_bases().get("main_menu")?;
-
-    let button_offset = window_base.get_button_offset(context);
-    let shadow_offset = window_base.get_shadow_offset(context);
-
-    let rect = window_base.resolve_layout_rect(context);
-
-    let mut common = WindowCommon::new(rect);
-    common.set_window_base(Arc::clone(&window_base), context)?;
+pub fn main_menu_factory(
+    window_base: &WindowBase,
+    window: &mut WindowCommon,
+    layout_context: &WindowLayoutContext,
+) -> Result<MainMenuBehavior, AssetError> {
+    let button_offset = window_base.get_button_offset(layout_context);
+    let shadow_offset = window_base.get_shadow_offset(layout_context);
 
     let buttons = &[
         (
@@ -207,10 +204,10 @@ pub fn new_main_menu_window(context: &WindowLayoutContext) -> Result<Window, Ass
 
         let pos = IVec2::new(
             window_base
-                .resolve(&button_advice.x, context)
+                .resolve(&button_advice.x, layout_context)
                 .unwrap_or_default(),
             window_base
-                .resolve(&button_advice.y, context)
+                .resolve(&button_advice.y, layout_context)
                 .unwrap_or_default(),
         );
 
@@ -225,16 +222,13 @@ pub fn new_main_menu_window(context: &WindowLayoutContext) -> Result<Window, Ass
         let text = ButtonLayer::new(text_sprite, text_frame, pos + button_offset);
         let shadow = ButtonLayer::new(shadow_sprite, shadow_frame, pos + shadow_offset);
 
-        common.push_widget(create_main_menu_button(pos, bullet, text, shadow, action));
+        window.push_widget(create_main_menu_button(pos, bullet, text, shadow, action));
     }
 
-    let frame_count = common.geometries.tiled.len();
+    let frame_count = window.geometries.tiled.len();
 
-    Ok(Window::new(
-        common,
-        MainMenuBehavior {
-            frames: (0..frame_count).rev().collect(),
-            phase: 0.0,
-        },
-    ))
+    Ok(MainMenuBehavior {
+        frames: (0..frame_count).rev().collect(),
+        phase: 0.0,
+    })
 }

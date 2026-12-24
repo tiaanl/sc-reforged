@@ -1,21 +1,28 @@
+use std::sync::Arc;
+
 use glam::IVec2;
 
 use winit::event::MouseButton;
 
 use crate::{
     engine::{
+        assets::AssetError,
         input::{InputEvent, KeyCode},
         renderer::{RenderContext, RenderTarget},
         storage::{Handle, Storage},
     },
     game::{
+        config::window_base::WindowBase,
         data::{campaign::Campaign, team_manager::TeamManager},
+        globals,
         ui::{
             WidgetResult,
             dragable::{Dragable, DropRequest},
+            rect::Rect,
             render::window_renderer::{WindowRenderItems, WindowRenderer},
             windows::{
-                actions::WindowManagerAction, window::Window,
+                actions::WindowManagerAction,
+                window::{Window, WindowBehavior, WindowCommon},
                 window_manager_context::WindowManagerContext,
             },
         },
@@ -177,6 +184,43 @@ impl WindowManager {
         }
 
         self.update_hover();
+    }
+
+    pub fn create_window<B: WindowBehavior + 'static>(
+        &mut self,
+        mut factory: impl FnMut(&mut WindowCommon, &WindowLayoutContext) -> Result<B, AssetError>,
+    ) -> Result<(), AssetError> {
+        let layout_context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+
+        let mut common = WindowCommon::new(Rect::default());
+
+        let behavior = Box::new(factory(&mut common, &layout_context)?);
+
+        self.push(Window { common, behavior });
+
+        Ok(())
+    }
+
+    pub fn create_window_with_base<B: WindowBehavior + 'static>(
+        &mut self,
+        base_name: &str,
+        layout_context: &WindowLayoutContext,
+        mut factory: impl FnMut(
+            &WindowBase,
+            &mut WindowCommon,
+            &WindowLayoutContext,
+        ) -> Result<B, AssetError>,
+    ) -> Result<(), AssetError> {
+        let window_base = globals::window_bases().get(base_name)?;
+
+        let mut common = WindowCommon::new(window_base.resolve_layout_rect(layout_context));
+        common.set_window_base(Arc::clone(&window_base), layout_context)?;
+
+        let behavior = Box::new(factory(&window_base, &mut common, layout_context)?);
+
+        self.push(Window { common, behavior });
+
+        Ok(())
     }
 
     /// Updates the UI dimensions and re-lays out windows after a framebuffer resize.

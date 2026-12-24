@@ -11,8 +11,8 @@ use crate::{
             widgets::{text_button::TextButtonBehavior, widget::Widget},
             windows::{
                 actions::WindowManagerAction,
-                window::{Window, WindowBehavior},
-                window_manager::WindowManager,
+                window::WindowBehavior,
+                window_manager::{WindowLayoutContext, WindowManager},
             },
         },
     },
@@ -62,14 +62,18 @@ impl WindowBehavior for DifficultySelectionWindowBehavior {
     }
 }
 
-pub fn new_difficulty_selection_window() -> Result<Window, AssetError> {
-    let screen_size = WindowManager::UI_SIZE;
-
-    let mut common = WindowCommon::new(Rect::new(
-        (screen_size - DifficultySelectionWindowBehavior::SIZE) / 2,
+pub fn dificulty_selection_window_factory(
+    window: &mut WindowCommon,
+    layout_context: &WindowLayoutContext,
+) -> Result<DifficultySelectionWindowBehavior, AssetError> {
+    window.rect = Rect::new(
+        (IVec2::new(layout_context.screen_dx, layout_context.screen_dy)
+            - DifficultySelectionWindowBehavior::SIZE)
+            / 2,
         DifficultySelectionWindowBehavior::SIZE,
-    ));
-    common.modal = true;
+    );
+
+    window.modal = true;
 
     // TODO: Highlight on hover flag on buttons.
 
@@ -85,7 +89,7 @@ pub fn new_difficulty_selection_window() -> Result<Window, AssetError> {
             },
         );
 
-        common.push_widget(button);
+        window.push_widget(button);
     };
 
     add_button(
@@ -112,7 +116,7 @@ pub fn new_difficulty_selection_window() -> Result<Window, AssetError> {
         WindowManagerAction::StartWithDifficulty(Difficulty::Sinister),
     );
 
-    Ok(Window::new(common, DifficultySelectionWindowBehavior))
+    Ok(DifficultySelectionWindowBehavior)
 }
 
 /*

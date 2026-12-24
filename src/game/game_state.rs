@@ -21,8 +21,8 @@ use crate::{
             windows::{
                 actions::WindowManagerAction,
                 bottombar::new_bottombar_window,
-                difficulty_selection::new_difficulty_selection_window,
-                main_menu::new_main_menu_window,
+                difficulty_selection::dificulty_selection_window_factory,
+                main_menu::main_menu_factory,
                 mission_equip::new_mission_equip_window,
                 mission_hr::new_mission_hr_window,
                 mission_planning::new_mission_planning_window,
@@ -78,13 +78,12 @@ impl GameState {
         let mut window_manager = WindowManager::default();
         let window_renderer = WindowRenderer::new(surface_desc);
 
-        let context = WindowLayoutContext {
+        let layout_context = WindowLayoutContext {
             screen_dx: surface_desc.size.x as i32,
             screen_dy: surface_desc.size.y as i32,
         };
 
-        let main_menu_window = new_main_menu_window(&context)?;
-        window_manager.push(main_menu_window);
+        window_manager.create_window_with_base("main_menu", &layout_context, main_menu_factory)?;
 
         Ok(Self {
             data,
@@ -249,8 +248,8 @@ impl GameState {
 
     /// Opens the difficulty dialog above the current screen.
     fn show_difficulty_selection(&mut self) -> Result<(), AssetError> {
-        self.window_manager.push(new_difficulty_selection_window()?);
-        Ok(())
+        self.window_manager
+            .create_window(dificulty_selection_window_factory)
     }
 
     /// Replaces the current stack only after the new screen has loaded.
