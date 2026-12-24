@@ -36,26 +36,26 @@ pub struct WindowUpdateContext<'a> {
 }
 
 /// Screen dimensions available to window layout expressions.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy)]
 pub struct WindowLayoutContext {
-    pub screen_dx: i32,
-    pub screen_dy: i32,
+    pub screen_size: IVec2,
 }
 
 impl WindowLayoutContext {
-    pub fn new(size: IVec2) -> Self {
-        Self {
-            screen_dx: size.x,
-            screen_dy: size.y,
-        }
+    pub fn new(screen_size: IVec2) -> Self {
+        Self { screen_size }
     }
 
-    fn lookup(&self, name: &str) -> Option<i32> {
-        match name {
-            "screen_dx" => Some(self.screen_dx),
-            "screen_dy" => Some(self.screen_dy),
-            _ => None,
+    pub fn resolve(&self, name: &str) -> Option<i32> {
+        if name.eq_ignore_ascii_case("screen_dx") {
+            return Some(self.screen_size.x);
         }
+
+        if name.eq_ignore_ascii_case("screen_dy") {
+            return Some(self.screen_size.y);
+        }
+
+        None
     }
 }
 
@@ -99,6 +99,10 @@ impl MouseInteraction {
 
 #[derive(Default)]
 pub struct WindowManager {
+    /// The layout context we pass down to windows, which contains the values
+    /// [WindowBase]'s use to resolve sizes.
+    layout_context: WindowLayoutContext,
+
     window_manager_context: WindowManagerContext,
 
     /// All windows owned by the manager. Ordering is defined by `z_order`.
@@ -204,7 +208,6 @@ impl WindowManager {
     pub fn create_window_with_base<B: WindowBehavior + 'static>(
         &mut self,
         base_name: &str,
-        layout_context: &WindowLayoutContext,
         mut factory: impl FnMut(
             &WindowBase,
             &mut WindowCommon,
@@ -213,10 +216,10 @@ impl WindowManager {
     ) -> Result<(), AssetError> {
         let window_base = globals::window_bases().get(base_name)?;
 
-        let mut common = WindowCommon::new(window_base.resolve_layout_rect(layout_context));
-        common.set_window_base(Arc::clone(&window_base), layout_context)?;
+        let mut common = WindowCommon::new(window_base.resolve_layout_rect(&self.layout_context));
+        common.set_window_base(Arc::clone(&window_base), &self.layout_context)?;
 
-        let behavior = Box::new(factory(&window_base, &mut common, layout_context)?);
+        let behavior = Box::new(factory(&window_base, &mut common, &self.layout_context)?);
 
         self.push(Window { common, behavior });
 
@@ -225,10 +228,14 @@ impl WindowManager {
 
     /// Updates the UI dimensions and re-lays out windows after a framebuffer resize.
     pub fn resize(&mut self, size: glam::UVec2, window_renderer: &mut WindowRenderer) {
+        self.layout_context.screen_size = size.as_ivec2();
+
         window_renderer.resize(size);
+
         for (_, window) in self.windows.iter_mut() {
             window.on_resize(size.as_ivec2());
         }
+
         self.update_hover();
     }
 

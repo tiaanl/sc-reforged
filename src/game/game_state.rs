@@ -78,12 +78,7 @@ impl GameState {
         let mut window_manager = WindowManager::default();
         let window_renderer = WindowRenderer::new(surface_desc);
 
-        let layout_context = WindowLayoutContext {
-            screen_dx: surface_desc.size.x as i32,
-            screen_dy: surface_desc.size.y as i32,
-        };
-
-        window_manager.create_window_with_base("main_menu", &layout_context, main_menu_factory)?;
+        window_manager.create_window_with_base("main_menu", main_menu_factory)?;
 
         Ok(Self {
             data,

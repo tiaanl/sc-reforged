@@ -255,18 +255,10 @@ impl WindowRenderItems {
     }
 }
 
-/// The selected UI mode. Both modes use top-left framebuffer pixel coordinates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UiMode {
-    Fixed,
-    Dynamic,
-}
-
 /// Renders window items in framebuffer pixels with the origin at the top left.
 pub struct WindowRenderer {
     ui_mesh_renderer: UiMeshRenderer,
     surface_size: UVec2,
-    ui_mode: UiMode,
 }
 
 impl WindowRenderer {
@@ -275,7 +267,6 @@ impl WindowRenderer {
         Self {
             ui_mesh_renderer: UiMeshRenderer::new(surface_desc),
             surface_size: surface_desc.size,
-            ui_mode: UiMode::Fixed,
         }
     }
 
@@ -284,19 +275,9 @@ impl WindowRenderer {
         self.surface_size = surface_size;
     }
 
-    /// Stores the selected UI mode.
-    pub fn set_ui_mode(&mut self, ui_mode: UiMode) {
-        self.ui_mode = ui_mode;
-    }
-
     /// Returns the framebuffer dimensions used for window layout in pixels.
     pub fn ui_size(&self) -> UVec2 {
         self.surface_size
-    }
-
-    /// Returns the selected UI mode.
-    pub fn ui_mode(&self) -> UiMode {
-        self.ui_mode
     }
 
     /// Resolves window render items into UI meshes and submits them for drawing.

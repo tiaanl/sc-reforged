@@ -213,11 +213,7 @@ impl WindowBase {
                 ref name,
                 ref adjustments,
             } => {
-                let mut value = match name.as_str() {
-                    "screen_dx" => context.screen_dx,
-                    "screen_dy" => context.screen_dy,
-                    _ => return None,
-                };
+                let mut value = context.resolve(name.as_str())?;
                 for adjustment in adjustments.iter() {
                     adjustment.apply(&mut value);
                 }

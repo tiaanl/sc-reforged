@@ -64,12 +64,10 @@ impl WindowBehavior for DifficultySelectionWindowBehavior {
 
 pub fn dificulty_selection_window_factory(
     window: &mut WindowCommon,
-    layout_context: &WindowLayoutContext,
+    _layout_context: &WindowLayoutContext,
 ) -> Result<DifficultySelectionWindowBehavior, AssetError> {
     window.rect = Rect::new(
-        (IVec2::new(layout_context.screen_dx, layout_context.screen_dy)
-            - DifficultySelectionWindowBehavior::SIZE)
-            / 2,
+        (WindowManager::UI_SIZE - DifficultySelectionWindowBehavior::SIZE) / 2,
         DifficultySelectionWindowBehavior::SIZE,
     );
 
