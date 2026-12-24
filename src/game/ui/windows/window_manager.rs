@@ -59,6 +59,15 @@ impl WindowLayoutContext {
     }
 }
 
+#[derive(Default)]
+enum WindowLayoutMode {
+    /// The window manager is a fixed size. (WindowManager::UI_SIZE)
+    #[default]
+    Fixed,
+    /// The window manager is the size of the rendering surface.
+    Dynamic,
+}
+
 /// Minimum pointer travel in framebuffer pixels before a payload starts moving.
 const DRAG_THRESHOLD: i64 = 4;
 
@@ -102,6 +111,9 @@ pub struct WindowManager {
     /// The layout context we pass down to windows, which contains the values
     /// [WindowBase]'s use to resolve sizes.
     layout_context: WindowLayoutContext,
+
+    /// The layout mode used to position and size the windows.
+    layout_mode: WindowLayoutMode,
 
     window_manager_context: WindowManagerContext,
 
@@ -250,8 +262,9 @@ impl WindowManager {
                 false
             }
             InputEvent::MouseMove(position) => {
-                self.mouse_position = Some(position.as_ivec2());
-                self.try_start_drag(position.as_ivec2());
+                let position = position.as_ivec2() - self.top_left();
+                self.mouse_position = Some(position);
+                self.try_start_drag(position);
                 self.update_hover();
                 self.has_drag_payload() || self.ui_under_cursor()
             }
@@ -481,6 +494,15 @@ impl WindowManager {
         }
     }
 
+    /// Returns the (top, left) coordinates of the window manager in screen space.
+    fn top_left(&self) -> IVec2 {
+        if matches!(self.layout_mode, WindowLayoutMode::Fixed) {
+            (self.layout_context.screen_size - Self::UI_SIZE) / 2
+        } else {
+            IVec2::ZERO
+        }
+    }
+
     /// Draws windows in stacking order, starting with the bottom window.
     pub fn render(
         &mut self,
@@ -489,6 +511,11 @@ impl WindowManager {
         window_renderer: &mut WindowRenderer,
     ) {
         self.window_render_items_cache.clear();
+
+        let top_left = self.top_left();
+        if top_left != IVec2::ZERO {
+            self.window_render_items_cache.push_origin(top_left);
+        }
 
         // Render bottom-to-top so higher windows draw over lower ones.
         for handle in self.z_order.iter() {
@@ -508,6 +535,10 @@ impl WindowManager {
             render_items.push_origin(mouse - offset);
             payload.render(render_items);
             render_items.pop_origin();
+        }
+
+        if top_left != IVec2::ZERO {
+            self.window_render_items_cache.pop_origin();
         }
 
         window_renderer.submit_render_items(
