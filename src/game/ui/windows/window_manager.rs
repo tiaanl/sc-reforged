@@ -206,11 +206,9 @@ impl WindowManager {
         &mut self,
         mut factory: impl FnMut(&mut WindowCommon, &WindowLayoutContext) -> Result<B, AssetError>,
     ) -> Result<(), AssetError> {
-        let layout_context = WindowLayoutContext::new(WindowManager::UI_SIZE);
-
         let mut common = WindowCommon::new(Rect::default());
 
-        let behavior = Box::new(factory(&mut common, &layout_context)?);
+        let behavior = Box::new(factory(&mut common, &self.layout_context)?);
 
         self.push(Window { common, behavior });
 
