@@ -40,6 +40,9 @@ use crate::{
 const MAX_EVENT_PASSES: usize = 8;
 
 pub trait WindowBehavior {
+    /// Updates custom layout when the logical canvas changes size.
+    fn on_resize(&mut self, _window: &mut WindowCommon, _context: &WindowLayoutContext) {}
+
     /// Allow each [Window] to have its own update behavior.
     fn update(&mut self, window: &mut WindowCommon, delta: f32, context: &WindowUpdateContext<'_>) {
         let _ = context;
@@ -205,9 +208,10 @@ impl Window {
         self.common.rect.contains(position)
     }
 
+    /// Refreshes the window base and custom layout for the new logical size.
     pub fn on_resize(&mut self, size: IVec2) {
+        let layout_context = WindowLayoutContext::new(size);
         if let Some(window_base) = &self.common.window_base {
-            let layout_context = WindowLayoutContext::new(size);
             self.common.rect = window_base.resolve_layout_rect(&layout_context);
 
             if let Err(error) =
@@ -219,6 +223,7 @@ impl Window {
                 );
             }
         }
+        self.behavior.on_resize(&mut self.common, &layout_context);
     }
 
     /// Sends a press to the topmost input widget at the window-local position.

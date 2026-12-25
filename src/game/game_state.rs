@@ -6,7 +6,7 @@ use rand::rngs::StdRng;
 use crate::{
     engine::{
         assets::AssetError,
-        input::InputEvent,
+        input::{InputEvent, KeyCode},
         renderer::{RenderContext, RenderTarget, SurfaceDesc},
     },
     game::{
@@ -18,6 +18,7 @@ use crate::{
         },
         ui::{
             render::window_renderer::WindowRenderer,
+            ui_viewport::WindowLayoutMode,
             windows::{
                 actions::WindowManagerAction,
                 bottombar::new_bottombar_window,
@@ -27,7 +28,7 @@ use crate::{
                 mission_hr::new_mission_hr_window,
                 mission_planning::new_mission_planning_window,
                 window::Window,
-                window_manager::{WindowLayoutContext, WindowManager, WindowUpdateContext},
+                window_manager::{WindowManager, WindowUpdateContext},
             },
         },
         world_layer::WorldLayer,
@@ -75,7 +76,8 @@ impl GameState {
             team_manager
         };
 
-        let mut window_manager = WindowManager::default();
+        let mut window_manager =
+            WindowManager::new(surface_desc.size.as_ivec2(), WindowLayoutMode::Fixed);
         let window_renderer = WindowRenderer::new(surface_desc);
 
         window_manager.create_window_with_base("main_menu", main_menu_factory)?;
@@ -102,11 +104,16 @@ impl GameState {
         if let Some(world_layer) = &mut self.world_layer {
             world_layer.resize(size);
         }
-        self.window_manager.resize(size, &mut self.window_renderer);
+
+        self.window_manager.resize(size.as_ivec2());
     }
 
     /// Dispatches input to the UI and forwards unconsumed events to the world.
     pub fn input(&mut self, event: &InputEvent) {
+        if handle_ui_zoom(&mut self.window_manager, event) {
+            return;
+        }
+
         let ui_consumed = self.window_manager.input(event);
 
         self.process_ui_actions();
@@ -255,7 +262,7 @@ impl GameState {
 
     /// Shows the active campaign's objectives and start time.
     fn show_mission_planning(&mut self) -> Result<(), AssetError> {
-        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+        let context = self.window_manager.layout_context();
         self.replace_screen(new_mission_planning_window(
             self.active_campaign.as_ref().map(|active| &active.campaign),
             &context,
@@ -265,7 +272,7 @@ impl GameState {
 
     /// Opens the team management screen.
     fn show_mission_hr(&mut self) -> Result<(), AssetError> {
-        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+        let context = self.window_manager.layout_context();
         self.replace_screen(new_mission_hr_window(
             &self.data,
             &self.team_manager,
@@ -276,7 +283,7 @@ impl GameState {
 
     /// Opens the equipment screen.
     fn show_mission_equip(&mut self) -> Result<(), AssetError> {
-        let context = WindowLayoutContext::new(WindowManager::UI_SIZE);
+        let context = self.window_manager.layout_context();
         self.replace_screen(new_mission_equip_window(&context)?);
         Ok(())
     }
@@ -315,7 +322,6 @@ impl GameState {
         let sim = SimWorld::new(campaign_def)?;
 
         self.window_manager.clear();
-        self.window_renderer.set_ui_mode(UiMode::Dynamic);
         self.world_layer = Some(WorldLayer::new(self.surface_size, self.surface_format, sim));
         self.spawn_game_ui()?;
         */
@@ -329,10 +335,26 @@ impl GameState {
     /// Window_Inventory_Bar, and Window_Command_Pad — only the first is wired
     /// up here so far.
     fn spawn_game_ui(&mut self) -> Result<(), AssetError> {
-        let bottom_bar_window = new_bottombar_window(self.window_renderer.ui_size().as_ivec2())?;
+        self.window_manager
+            .set_layout_mode(WindowLayoutMode::Dynamic);
+        let bottom_bar_window =
+            new_bottombar_window(self.window_manager.layout_context().screen_size)?;
         self.window_manager.push(bottom_bar_window);
         Ok(())
     }
+}
+
+/// Consumes UI zoom shortcuts, stepping in tenths to avoid cumulative rounding errors.
+fn handle_ui_zoom(manager: &mut WindowManager, event: &InputEvent) -> bool {
+    let step = match event {
+        InputEvent::KeyDown(KeyCode::F9) => -1,
+        InputEvent::KeyDown(KeyCode::F10) => 1,
+        InputEvent::KeyUp(KeyCode::F9 | KeyCode::F10) => return true,
+        _ => return false,
+    };
+    let tenths = (manager.scale() * 10.0).round() as i32;
+    manager.set_scale((tenths + step).max(1) as f32 / 10.0);
+    true
 }
 
 /// Clears the swapchain target when no native world layer is present.
@@ -352,4 +374,33 @@ fn clear_render_target(render_context: &mut RenderContext, render_target: &Rende
             })],
             ..Default::default()
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Zoom changes once per press and always leaves a positive scale.
+    #[test]
+    fn ui_zoom_shortcuts_step_in_tenths() {
+        let mut manager = WindowManager::default();
+        let zoom_in = InputEvent::KeyDown(KeyCode::F9);
+        let zoom_out = InputEvent::KeyDown(KeyCode::F10);
+        assert!(handle_ui_zoom(&mut manager, &zoom_in));
+        assert!(handle_ui_zoom(
+            &mut manager,
+            &InputEvent::KeyUp(KeyCode::F9)
+        ));
+        assert_eq!(manager.scale(), 1.1);
+        assert!(handle_ui_zoom(&mut manager, &zoom_out));
+        assert_eq!(manager.scale(), 1.0);
+        for _ in 0..12 {
+            handle_ui_zoom(&mut manager, &zoom_out);
+        }
+        assert_eq!(manager.scale(), 0.1);
+        assert!(!handle_ui_zoom(
+            &mut manager,
+            &InputEvent::KeyDown(KeyCode::Escape)
+        ));
+    }
 }

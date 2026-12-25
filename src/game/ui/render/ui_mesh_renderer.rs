@@ -1,5 +1,5 @@
 use ahash::HashMap;
-use glam::{IVec2, UVec2, Vec2, Vec4};
+use glam::{IVec2, Vec2, Vec4};
 use wgpu::util::DeviceExt;
 
 use crate::{
@@ -12,11 +12,11 @@ use crate::{
         assets::image::{BlendMode, Image},
         globals,
         render::textures::Texture,
-        ui::rect::Rect,
+        ui::{rect::Rect, ui_viewport::UiViewport},
     },
 };
 
-/// A single UI vertex in top-left framebuffer pixel coordinates.
+/// A single UI vertex in logical coordinates relative to the canvas.
 #[derive(Clone, Copy, Debug, bytemuck::NoUninit)]
 #[repr(C)]
 pub struct UiVertex {
@@ -121,7 +121,7 @@ pub struct UiMeshRenderer {
     main_menu_pipeline: wgpu::RenderPipeline,
     vertices_buffer: GrowingBuffer<UiVertex>,
     indices_buffer: GrowingBuffer<u32>,
-    viewport_size: UVec2,
+    viewport: gpu::Viewport,
     viewport_buffer: wgpu::Buffer,
     viewport_bind_group: wgpu::BindGroup,
     texture_bind_group_layout: wgpu::BindGroupLayout,
@@ -134,7 +134,12 @@ impl UiMeshRenderer {
     pub fn new(surface: &SurfaceDesc) -> Self {
         let Gpu { device, .. } = &globals::gpu();
 
-        let viewport = gpu::Viewport::from(surface.size);
+        let viewport = gpu::Viewport {
+            size: surface.size.as_vec2().to_array(),
+            origin: [0.0; 2],
+            scale: 1.0,
+            padding: 0.0,
+        };
 
         let viewport_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("ui_mesh_renderer_viewport_buffer"),
@@ -275,7 +280,7 @@ impl UiMeshRenderer {
             main_menu_pipeline,
             vertices_buffer,
             indices_buffer,
-            viewport_size: surface.size,
+            viewport,
             viewport_buffer,
             viewport_bind_group,
             texture_bind_group_layout,
@@ -295,16 +300,22 @@ impl UiMeshRenderer {
         render_context: &mut RenderContext,
         render_target: &RenderTarget,
         meshes: &[UiMesh],
+        viewport: &UiViewport,
     ) {
-        // Match the projection and scissor coordinates to the same framebuffer.
-        if self.viewport_size != render_target.size {
-            self.viewport_size = render_target.size;
-            let viewport = gpu::Viewport::from(self.viewport_size);
+        // A mode change can move the canvas without resizing the framebuffer.
+        let projection = gpu::Viewport {
+            size: render_target.size.as_vec2().to_array(),
+            origin: viewport.origin.to_array(),
+            scale: viewport.scale,
+            padding: 0.0,
+        };
+        if self.viewport != projection {
+            self.viewport = projection;
 
             globals::gpu().queue.write_buffer(
                 &self.viewport_buffer,
                 0,
-                bytemuck::bytes_of(&viewport),
+                bytemuck::bytes_of(&projection),
             );
         }
 
@@ -369,6 +380,8 @@ impl UiMeshRenderer {
             };
 
             if let Some(clip_rect) = draw.clip_rect {
+                // Scissors use physical pixels and bypass the vertex shader.
+                let clip_rect = viewport.surface_rect(clip_rect);
                 let clip_min = clip_rect.position.max(IVec2::ZERO);
                 let clip_max =
                     (clip_rect.position + clip_rect.size).min(render_target.size.as_ivec2());
@@ -433,21 +446,54 @@ struct DrawCall {
 }
 
 pub mod gpu {
-    use glam::UVec2;
-
     use bytemuck::NoUninit;
 
-    #[derive(Clone, Copy, NoUninit)]
+    /// Matches the vertex shader's viewport uniform, including its trailing padding.
+    #[derive(Clone, Copy, PartialEq, NoUninit)]
     #[repr(C)]
     pub struct Viewport {
         pub size: [f32; 2],
+        pub origin: [f32; 2],
+        pub scale: f32,
+        pub padding: f32,
     }
+}
 
-    impl From<UVec2> for Viewport {
-        fn from(value: UVec2) -> Self {
-            Self {
-                size: value.as_vec2().to_array(),
-            }
+#[cfg(test)]
+mod tests {
+    use super::gpu::Viewport;
+    use std::mem::offset_of;
+    use wgpu::naga::{
+        self,
+        valid::{Capabilities, ValidationFlags, Validator},
+    };
+
+    /// Check the shader and its uniform layout without requiring a graphics device.
+    #[test]
+    fn viewport_uniform_matches_window_shader() {
+        let module = naga::front::wgsl::parse_str(include_str!("window.wgsl")).unwrap();
+        Validator::new(ValidationFlags::all(), Capabilities::empty())
+            .validate(&module)
+            .unwrap();
+        let viewport = module
+            .global_variables
+            .iter()
+            .find(|(_, var)| var.name.as_deref() == Some("viewport"))
+            .unwrap()
+            .1;
+        let naga::TypeInner::Struct { members, span } = &module.types[viewport.ty].inner else {
+            panic!("expected a viewport uniform struct");
+        };
+        assert_eq!(*span as usize, size_of::<Viewport>());
+        let fields = [
+            ("size", offset_of!(Viewport, size)),
+            ("origin", offset_of!(Viewport, origin)),
+            ("scale", offset_of!(Viewport, scale)),
+        ];
+        assert_eq!(members.len(), fields.len());
+        for (member, (name, offset)) in members.iter().zip(fields) {
+            assert_eq!(member.name.as_deref(), Some(name));
+            assert_eq!(member.offset as usize, offset);
         }
     }
 }

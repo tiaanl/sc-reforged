@@ -20,6 +20,7 @@ use crate::{
             dragable::{Dragable, DropRequest},
             rect::Rect,
             render::window_renderer::{WindowRenderItems, WindowRenderer},
+            ui_viewport::{UiViewport, WindowLayoutMode},
             windows::{
                 actions::WindowManagerAction,
                 window::{Window, WindowBehavior, WindowCommon},
@@ -35,17 +36,19 @@ pub struct WindowUpdateContext<'a> {
     pub campaign: Option<&'a Campaign>,
 }
 
-/// Screen dimensions available to window layout expressions.
+/// Logical dimensions available to window layout expressions.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WindowLayoutContext {
     pub screen_size: IVec2,
 }
 
 impl WindowLayoutContext {
+    /// Creates a context for the current logical canvas.
     pub fn new(screen_size: IVec2) -> Self {
         Self { screen_size }
     }
 
+    /// Resolves a screen dimension used by a window base.
     pub fn resolve(&self, name: &str) -> Option<i32> {
         if name.eq_ignore_ascii_case("screen_dx") {
             return Some(self.screen_size.x);
@@ -59,17 +62,8 @@ impl WindowLayoutContext {
     }
 }
 
-#[derive(Default)]
-enum WindowLayoutMode {
-    /// The window manager is a fixed size. (WindowManager::UI_SIZE)
-    #[default]
-    Fixed,
-    /// The window manager is the size of the rendering surface.
-    Dynamic,
-}
-
 /// Minimum pointer travel in framebuffer pixels before a payload starts moving.
-const DRAG_THRESHOLD: i64 = 4;
+const DRAG_THRESHOLD: i32 = 4;
 
 /// A mouse interaction waiting for the initiating button to be released.
 #[derive(Debug)]
@@ -108,9 +102,8 @@ impl MouseInteraction {
 
 #[derive(Default)]
 pub struct WindowManager {
-    /// The layout context we pass down to windows, which contains the values
-    /// [WindowBase]'s use to resolve sizes.
-    layout_context: WindowLayoutContext,
+    /// Defines the logical UI size and maps UI coordinates to and from framebuffer pixels.
+    viewport: UiViewport,
 
     /// The layout mode used to position and size the windows.
     layout_mode: WindowLayoutMode,
@@ -138,7 +131,19 @@ pub struct WindowManager {
 }
 
 impl WindowManager {
-    pub const UI_SIZE: IVec2 = IVec2::new(640, 480);
+    /// Initializes layout before the first window is created.
+    pub fn new(surface_size: IVec2, layout_mode: WindowLayoutMode) -> Self {
+        Self {
+            viewport: UiViewport::new(surface_size, layout_mode, 1.0),
+            layout_mode,
+            ..Self::default()
+        }
+    }
+
+    /// Returns the logical screen dimensions for window factories.
+    pub fn layout_context(&self) -> WindowLayoutContext {
+        WindowLayoutContext::new(self.viewport.logical_size)
+    }
 
     /// Clears all windows and cancels any active capture or drag.
     pub fn clear(&mut self) {
@@ -202,19 +207,21 @@ impl WindowManager {
         self.update_hover();
     }
 
+    /// Builds a window in the current layout and adds it to the stack.
     pub fn create_window<B: WindowBehavior + 'static>(
         &mut self,
         mut factory: impl FnMut(&mut WindowCommon, &WindowLayoutContext) -> Result<B, AssetError>,
     ) -> Result<(), AssetError> {
         let mut common = WindowCommon::new(Rect::default());
 
-        let behavior = Box::new(factory(&mut common, &self.layout_context)?);
+        let behavior = Box::new(factory(&mut common, &self.layout_context())?);
 
         self.push(Window { common, behavior });
 
         Ok(())
     }
 
+    /// Resolves the window base and its widgets against the same logical canvas.
     pub fn create_window_with_base<B: WindowBehavior + 'static>(
         &mut self,
         base_name: &str,
@@ -226,24 +233,46 @@ impl WindowManager {
     ) -> Result<(), AssetError> {
         let window_base = globals::window_bases().get(base_name)?;
 
-        let mut common = WindowCommon::new(window_base.resolve_layout_rect(&self.layout_context));
-        common.set_window_base(Arc::clone(&window_base), &self.layout_context)?;
+        let context = self.layout_context();
+        let mut common = WindowCommon::new(window_base.resolve_layout_rect(&context));
+        common.set_window_base(Arc::clone(&window_base), &context)?;
 
-        let behavior = Box::new(factory(&window_base, &mut common, &self.layout_context)?);
+        let behavior = Box::new(factory(&window_base, &mut common, &context)?);
 
         self.push(Window { common, behavior });
 
         Ok(())
     }
 
-    /// Updates the UI dimensions and re-lays out windows after a framebuffer resize.
-    pub fn resize(&mut self, size: glam::UVec2, window_renderer: &mut WindowRenderer) {
-        self.layout_context.screen_size = size.as_ivec2();
+    /// Changes the canvas layout on the current surface.
+    pub fn set_layout_mode(&mut self, mode: WindowLayoutMode) {
+        self.layout_mode = mode;
+        self.resize(self.viewport.surface_size);
+    }
 
-        window_renderer.resize(size);
+    /// Returns the number of framebuffer pixels per logical UI unit.
+    pub fn scale(&self) -> f32 {
+        self.viewport.scale
+    }
 
-        for (_, window) in self.windows.iter_mut() {
-            window.on_resize(size.as_ivec2());
+    /// Applies a positive, finite UI scale to the current surface.
+    pub fn set_scale(&mut self, scale: f32) {
+        self.update_viewport(self.viewport.surface_size, scale);
+    }
+
+    /// Preserves the UI scale when the framebuffer changes size.
+    pub fn resize(&mut self, size: IVec2) {
+        self.update_viewport(size, self.viewport.scale);
+    }
+
+    /// Repositions the canvas and rebuilds windows only when their logical size changes.
+    fn update_viewport(&mut self, size: IVec2, scale: f32) {
+        let previous_size = self.viewport.logical_size;
+        self.viewport = UiViewport::new(size, self.layout_mode, scale);
+        if self.viewport.logical_size != previous_size {
+            for (_, window) in self.windows.iter_mut() {
+                window.on_resize(self.viewport.logical_size);
+            }
         }
 
         self.update_hover();
@@ -260,7 +289,7 @@ impl WindowManager {
                 false
             }
             InputEvent::MouseMove(position) => {
-                let position = position.as_ivec2() - self.top_left();
+                let position = position.as_ivec2();
                 self.mouse_position = Some(position);
                 self.try_start_drag(position);
                 self.update_hover();
@@ -297,7 +326,10 @@ impl WindowManager {
         let Some(MouseInteraction::PendingDrag { origin, .. }) = &self.mouse_interaction else {
             return;
         };
-        if position.as_i64vec2().distance_squared(origin.as_i64vec2()) < DRAG_THRESHOLD.pow(2) {
+        // Bound each component before squaring to avoid overflow on large pointer jumps.
+        let limit = IVec2::splat(DRAG_THRESHOLD);
+        let delta = position.saturating_sub(*origin).clamp(-limit, limit);
+        if delta.length_squared() < DRAG_THRESHOLD.pow(2) {
             return;
         }
 
@@ -324,12 +356,24 @@ impl WindowManager {
         self.window_manager_context.take_actions()
     }
 
+    /// Maps the last surface position through the current viewport, excluding the margins.
+    fn ui_mouse_position(&self) -> Option<IVec2> {
+        let surface = self.mouse_position?;
+        if !Rect::from_size(self.viewport.surface_size).contains(surface) {
+            return None;
+        }
+        let position = self.viewport.surface_to_ui(surface.as_vec2());
+        Rect::from_size(self.viewport.logical_size)
+            .contains(position)
+            .then_some(position)
+    }
+
     /// Returns true if the pointer is over a window, or a modal window is
     /// open, so input at the pointer belongs to the UI.
     fn ui_under_cursor(&self) -> bool {
         self.modal_window.is_some()
             || self
-                .mouse_position
+                .ui_mouse_position()
                 .and_then(|mouse| self.top_level_window(mouse))
                 .is_some()
     }
@@ -347,7 +391,8 @@ impl WindowManager {
             self.release_interaction(None);
         }
 
-        let Some(position) = self.mouse_position else {
+        let Some((surface_position, position)) = self.mouse_position.zip(self.ui_mouse_position())
+        else {
             return self.modal_window.is_some();
         };
         let Some(handle) = self.top_level_window(position) else {
@@ -369,7 +414,7 @@ impl WindowManager {
             WidgetResult::CaptureWithPayload(payload) => Some(MouseInteraction::PendingDrag {
                 window: handle,
                 button,
-                origin: position,
+                origin: surface_position,
                 payload,
             }),
 
@@ -385,7 +430,7 @@ impl WindowManager {
     fn dispatch_mouse_up(&mut self, button: MouseButton) -> bool {
         if let Some(ref interaction) = self.mouse_interaction {
             if interaction.button() == button {
-                self.release_interaction(self.mouse_position);
+                self.release_interaction(self.ui_mouse_position());
             }
 
             return true;
@@ -395,7 +440,7 @@ impl WindowManager {
     }
 
     /// Routes a captured release to the original window or a drop to the
-    /// window at the surface position. Passing `None` cancels either interaction.
+    /// window at the logical position. Passing `None` cancels either interaction.
     fn release_interaction(&mut self, position: Option<IVec2>) {
         let Some(interaction) = self.mouse_interaction.take() else {
             return;
@@ -434,7 +479,7 @@ impl WindowManager {
 
     /// Sends wheel input to the window under the pointer when no drag is active.
     fn dispatch_mouse_wheel(&mut self, delta: i32) -> bool {
-        let Some(mouse) = self.mouse_position else {
+        let Some(mouse) = self.ui_mouse_position() else {
             return self.modal_window.is_some();
         };
 
@@ -453,7 +498,7 @@ impl WindowManager {
         true
     }
 
-    /// Finds the topmost visible, enabled window at the surface position.
+    /// Finds the topmost visible, enabled window at the logical position.
     /// While a modal window is open, only that window is considered.
     fn top_level_window(&self, position: IVec2) -> Option<Handle<Window>> {
         if let Some(index) = self.modal_window {
@@ -471,13 +516,10 @@ impl WindowManager {
 
     /// Recomputes hover after pointer, layout, or window-stack changes.
     fn update_hover(&mut self) {
-        let hovered_window = self
-            .mouse_position
-            .and_then(|mouse| self.top_level_window(mouse));
+        let mouse = self.ui_mouse_position();
+        let hovered_window = mouse.and_then(|mouse| self.top_level_window(mouse));
         for (handle, window) in self.windows.iter_mut() {
-            let position = self
-                .mouse_position
-                .filter(|_| hovered_window == Some(handle));
+            let position = mouse.filter(|_| hovered_window == Some(handle));
             window.update_hover(position.map(|mouse| mouse - window.common.rect.position));
         }
     }
@@ -492,15 +534,6 @@ impl WindowManager {
         }
     }
 
-    /// Returns the (top, left) coordinates of the window manager in screen space.
-    fn top_left(&self) -> IVec2 {
-        if matches!(self.layout_mode, WindowLayoutMode::Fixed) {
-            (self.layout_context.screen_size - Self::UI_SIZE) / 2
-        } else {
-            IVec2::ZERO
-        }
-    }
-
     /// Draws windows in stacking order, starting with the bottom window.
     pub fn render(
         &mut self,
@@ -508,56 +541,37 @@ impl WindowManager {
         render_target: &RenderTarget,
         window_renderer: &mut WindowRenderer,
     ) {
-        self.window_render_items_cache.clear();
-
-        let top_left = self.top_left();
-        if top_left != IVec2::ZERO {
-            self.window_render_items_cache.push_origin(top_left);
-        }
+        let mouse = self.ui_mouse_position();
+        let render_items = &mut self.window_render_items_cache;
+        render_items.clear();
+        render_items.push_clip_rect(Rect::from_size(self.viewport.logical_size));
 
         // Render bottom-to-top so higher windows draw over lower ones.
         for handle in self.z_order.iter() {
             if let Some(window) = self.windows.get_mut(*handle) {
-                window.render(&mut self.window_render_items_cache);
+                window.render(render_items);
             }
         }
 
-        let render_items: &mut WindowRenderItems = &mut self.window_render_items_cache;
         if let Some(MouseInteraction::Drag {
             ref payload,
             offset,
             ..
         }) = self.mouse_interaction
-            && let Some(mouse) = self.mouse_position
+            && let Some(mouse) = mouse
         {
             render_items.push_origin(mouse - offset);
             payload.render(render_items);
             render_items.pop_origin();
         }
 
-        if top_left != IVec2::ZERO {
-            self.window_render_items_cache.pop_origin();
-        }
-
+        render_items.pop_clip_rect();
         window_renderer.submit_render_items(
             render_context,
             render_target,
-            &self.window_render_items_cache,
+            render_items,
+            &self.viewport,
         );
-    }
-
-    fn render_drag_preview(&self, render_items: &mut WindowRenderItems) {
-        if let Some(MouseInteraction::Drag {
-            ref payload,
-            offset,
-            ..
-        }) = self.mouse_interaction
-            && let Some(mouse) = self.mouse_position
-        {
-            render_items.push_origin(mouse - offset);
-            payload.render(render_items);
-            render_items.pop_origin();
-        }
     }
 }
 
@@ -770,6 +784,69 @@ mod tests {
             .take_actions()
             .iter()
             .any(|action| matches!(action, WindowManagerAction::Quit))
+    }
+
+    /// A fixed window accepts clicks at its centered position before any resize event.
+    #[test]
+    fn initial_viewport_positions_windows_and_input_together() {
+        let mut manager = WindowManager::new(IVec2::new(1600, 900), WindowLayoutMode::Fixed);
+        manager
+            .create_window(|common, context| {
+                assert_eq!(context.resolve("screen_dx"), Some(640));
+                assert_eq!(context.resolve("screen_dy"), Some(480));
+                common.rect = Rect::from_size(context.screen_size);
+                common.push_widget(Widget::new(
+                    BUTTON_RECT,
+                    TextButtonBehavior {
+                        action: Some(WindowManagerAction::Quit),
+                        ..Default::default()
+                    },
+                ));
+                Ok(DefaultWindowBehavior)
+            })
+            .unwrap();
+        assert!(!manager.input(&InputEvent::MouseMove(UVec2::new(479, 225))));
+        move_to(&mut manager, 500, 225);
+        press(&mut manager);
+        release(&mut manager);
+        assert!(clicked(&mut manager));
+    }
+
+    /// Zoom remaps the stationary cursor and survives mode and surface changes.
+    #[test]
+    fn zoom_updates_pointer_and_dynamic_layout() {
+        let mut manager = WindowManager::new(IVec2::new(1280, 960), WindowLayoutMode::Fixed);
+        manager.push(window_with_button(Rect::from_size(IVec2::splat(100))));
+        move_to(&mut manager, 40, 30);
+        assert_eq!(manager.ui_mouse_position(), None);
+        manager.set_scale(2.0);
+        press(&mut manager);
+        release(&mut manager);
+        assert!(clicked(&mut manager));
+        manager.set_layout_mode(WindowLayoutMode::Dynamic);
+        manager.resize(IVec2::new(1600, 900));
+        assert_eq!(manager.layout_context().screen_size, IVec2::new(800, 450));
+    }
+
+    /// A stationary cursor follows the current viewport even during capture.
+    #[test]
+    fn resizing_and_switching_modes_remap_the_last_pointer_position() {
+        let mut manager = WindowManager::default();
+        manager.push(window_with_button(Rect::from_size(IVec2::splat(100))));
+        move_to(&mut manager, 20, 15);
+        press(&mut manager);
+        manager.resize(IVec2::new(800, 600));
+        assert_eq!(manager.layout_context().screen_size, UiViewport::FIXED_SIZE);
+        release(&mut manager);
+        assert!(!clicked(&mut manager));
+
+        manager.set_layout_mode(WindowLayoutMode::Dynamic);
+        assert_eq!(manager.layout_context().screen_size, IVec2::new(800, 600));
+        press(&mut manager);
+        release(&mut manager);
+        assert!(clicked(&mut manager));
+        manager.resize(IVec2::new(1280, 720));
+        assert_eq!(manager.layout_context().screen_size, IVec2::new(1280, 720));
     }
 
     /// Create a list that reports double-clicks and fails on unexpected drops.

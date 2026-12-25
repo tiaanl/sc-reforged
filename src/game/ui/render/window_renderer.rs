@@ -1,4 +1,4 @@
-use glam::{IVec2, UVec2, Vec2, Vec4};
+use glam::{IVec2, Vec2, Vec4};
 
 use crate::{
     engine::{
@@ -9,7 +9,7 @@ use crate::{
         assets::sprites::Sprite3d,
         globals,
         render::textures::Texture,
-        ui::{rect::Rect, u32_to_color},
+        ui::{rect::Rect, u32_to_color, ui_viewport::UiViewport},
     },
 };
 
@@ -255,29 +255,17 @@ impl WindowRenderItems {
     }
 }
 
-/// Renders window items in framebuffer pixels with the origin at the top left.
+/// Resolves window items in logical UI coordinates.
 pub struct WindowRenderer {
     ui_mesh_renderer: UiMeshRenderer,
-    surface_size: UVec2,
 }
 
 impl WindowRenderer {
-    /// Creates the window renderer with [`UiMode::Fixed`] selected.
+    /// Creates the window renderer for the target surface.
     pub fn new(surface_desc: &SurfaceDesc) -> Self {
         Self {
             ui_mesh_renderer: UiMeshRenderer::new(surface_desc),
-            surface_size: surface_desc.size,
         }
-    }
-
-    /// Updates the framebuffer size used for window layout.
-    pub fn resize(&mut self, surface_size: UVec2) {
-        self.surface_size = surface_size;
-    }
-
-    /// Returns the framebuffer dimensions used for window layout in pixels.
-    pub fn ui_size(&self) -> UVec2 {
-        self.surface_size
     }
 
     /// Resolves window render items into UI meshes and submits them for drawing.
@@ -286,14 +274,15 @@ impl WindowRenderer {
         render_context: &mut RenderContext,
         render_target: &RenderTarget,
         items: &WindowRenderItems,
+        viewport: &UiViewport,
     ) {
         let white_texture = self.ui_mesh_renderer.solid_white_texture();
         let meshes = Self::resolve_render_items(items, white_texture);
         self.ui_mesh_renderer
-            .submit(render_context, render_target, meshes.as_slice());
+            .submit(render_context, render_target, meshes.as_slice(), viewport);
     }
 
-    /// Resolves local draw coordinates and clip rectangles into framebuffer pixels.
+    /// Resolves local draw coordinates and clip rectangles into logical UI coordinates.
     fn resolve_render_items(
         items: &WindowRenderItems,
         white_texture: Handle<Texture>,

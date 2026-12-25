@@ -1,5 +1,7 @@
 struct Viewport {
     size: vec2<f32>,
+    origin: vec2<f32>,
+    scale: f32,
 }
 
 @group(0) @binding(0)
@@ -24,9 +26,10 @@ struct VertexOut {
 
 @vertex
 fn vertex(vertex: Vertex) -> VertexOut {
+    let pos = vertex.pos * viewport.scale + viewport.origin;
     let ndc = vec2<f32>(
-        (vertex.pos.x / viewport.size.x) * 2.0 - 1.0,
-        1.0 - (vertex.pos.y / viewport.size.y) * 2.0,
+        (pos.x / viewport.size.x) * 2.0 - 1.0,
+        1.0 - (pos.y / viewport.size.y) * 2.0,
     );
 
     return VertexOut(
