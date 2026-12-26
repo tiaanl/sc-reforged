@@ -1,3 +1,4 @@
+pub mod asset_store;
 pub mod assets;
 pub mod gizmos;
 pub mod growing_buffer;

@@ -10,7 +10,7 @@ pub enum AssetError {
     FileNotFound(PathBuf),
 
     #[error("Decode error ({0})")]
-    Decode(PathBuf, Option<Box<dyn std::error::Error>>),
+    Decode(PathBuf, Option<Box<dyn std::error::Error + Send + Sync>>),
 
     #[error("Unsupported asset ({0})")]
     NotSupported(PathBuf),
@@ -23,7 +23,11 @@ pub enum AssetError {
 }
 
 impl AssetError {
-    pub fn decode_with_error(path: PathBuf, error: impl std::error::Error + 'static) -> Self {
+    /// Creates a decode error for `path` that keeps the underlying cause.
+    pub fn decode_with_error(
+        path: PathBuf,
+        error: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
         Self::Decode(path, Some(Box::new(error)))
     }
 
