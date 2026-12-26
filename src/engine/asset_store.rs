@@ -23,7 +23,7 @@ pub enum LoadState {
 /// The outcome of reserving a key in an [`AssetStore`].
 #[derive(Debug)]
 pub enum Reservation<T> {
-    /// The key is new. The caller must load the asset and call [`AssetStore::complete`].
+    /// The key is new. The caller must arrange for the asset to be loaded.
     New(Handle<T>),
     /// The key was already reserved, so no further loading is needed.
     Existing(Handle<T>),
@@ -40,7 +40,10 @@ impl<T> Reservation<T> {
 
 /// The contents of a single asset entry.
 enum Slot<T> {
-    Loading,
+    /// Requested, but no loader has started on it.
+    Queued,
+    /// A loader is producing the asset.
+    Running,
     Ready(Arc<T>),
     Failed(Arc<AssetError>),
 }
@@ -75,7 +78,22 @@ impl<K: Eq + Hash, T> AssetStore<K, T> {
         // Another thread may have reserved the key before the write lock was acquired.
         match slots.get_handle_by_key(&key) {
             Some(handle) => Reservation::Existing(handle),
-            None => Reservation::New(slots.insert(key, Slot::Loading)),
+            None => Reservation::New(slots.insert(key, Slot::Queued)),
+        }
+    }
+
+    /// Claims a queued asset for loading.
+    ///
+    /// Returns `true` for exactly one caller, which must then load the asset and call
+    /// [`AssetStore::complete`].
+    pub fn start(&self, handle: Handle<T>) -> bool {
+        let mut slots = self.slots.write().unwrap();
+        match slots.get_mut(handle) {
+            Some(slot @ Slot::Queued) => {
+                *slot = Slot::Running;
+                true
+            }
+            _ => false,
         }
     }
 
@@ -84,7 +102,7 @@ impl<K: Eq + Hash, T> AssetStore<K, T> {
     /// Only an asset that is still loading is changed; later results are ignored.
     pub fn complete(&self, handle: Handle<T>, result: Result<T, AssetError>) {
         let mut slots = self.slots.write().unwrap();
-        if let Some(slot @ Slot::Loading) = slots.get_mut(handle) {
+        if let Some(slot @ (Slot::Queued | Slot::Running)) = slots.get_mut(handle) {
             *slot = match result {
                 Ok(value) => Slot::Ready(Arc::new(value)),
                 Err(error) => Slot::Failed(Arc::new(error)),
@@ -116,14 +134,14 @@ impl<K: Eq + Hash, T> AssetStore<K, T> {
     pub fn get(&self, handle: Handle<T>) -> Option<Arc<T>> {
         match self.slots.read().unwrap().get(handle)? {
             Slot::Ready(value) => Some(Arc::clone(value)),
-            Slot::Loading | Slot::Failed(_) => None,
+            Slot::Queued | Slot::Running | Slot::Failed(_) => None,
         }
     }
 
     /// Returns the asset's load state, or `None` if the handle is not from this store.
     pub fn state(&self, handle: Handle<T>) -> Option<LoadState> {
         Some(match self.slots.read().unwrap().get(handle)? {
-            Slot::Loading => LoadState::Loading,
+            Slot::Queued | Slot::Running => LoadState::Loading,
             Slot::Ready(_) => LoadState::Ready,
             Slot::Failed(_) => LoadState::Failed,
         })
@@ -133,7 +151,7 @@ impl<K: Eq + Hash, T> AssetStore<K, T> {
     pub fn error(&self, handle: Handle<T>) -> Option<Arc<AssetError>> {
         match self.slots.read().unwrap().get(handle)? {
             Slot::Failed(error) => Some(Arc::clone(error)),
-            Slot::Loading | Slot::Ready(_) => None,
+            Slot::Queued | Slot::Running | Slot::Ready(_) => None,
         }
     }
 }
@@ -180,6 +198,22 @@ mod tests {
         assert!(matches!(store.reserve("a".into()), Reservation::Existing(h) if h == handle));
 
         assert_ne!(store.reserve("b".into()).handle(), handle);
+    }
+
+    /// A queued asset can be claimed once, and finished assets cannot be claimed.
+    #[test]
+    fn only_queued_assets_can_be_started() {
+        let store = Store::default();
+        let handle = store.reserve("a".into()).handle();
+        assert!(store.start(handle));
+        assert!(!store.start(handle));
+        assert_eq!(store.state(handle), Some(LoadState::Loading));
+
+        store.complete(handle, Ok(1));
+        assert!(!store.start(handle));
+
+        let inserted = store.insert("b".into(), 2);
+        assert!(!store.start(inserted));
     }
 
     /// A failure is remembered, so the key is not loaded again.

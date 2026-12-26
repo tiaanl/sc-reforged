@@ -1,3 +1,4 @@
+pub mod asset_loader;
 pub mod asset_store;
 pub mod assets;
 pub mod gizmos;

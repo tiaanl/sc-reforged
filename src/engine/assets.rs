@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use thiserror::Error;
 
@@ -20,6 +23,16 @@ pub enum AssetError {
 
     #[error("{1} ({0})")]
     Custom(PathBuf, String),
+
+    /// Another asset that this one needs could not be loaded.
+    #[error("{0}")]
+    Dependency(Arc<AssetError>),
+
+    #[error("Asset depends on itself")]
+    CyclicDependency,
+
+    #[error("Asset loader panicked ({0})")]
+    LoaderPanicked(String),
 }
 
 impl AssetError {
