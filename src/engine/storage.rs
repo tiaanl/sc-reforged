@@ -7,6 +7,18 @@ use generational_arena::{Arena, Index};
 #[derive(Component)]
 pub struct Handle<T>(Index, PhantomData<fn() -> T>);
 
+impl<T> Handle<T> {
+    /// Returns the handle's index without its type.
+    pub(in crate::engine) fn to_index(self) -> Index {
+        self.0
+    }
+
+    /// Restores a handle from an index returned by [`Handle::to_index`] for the same type.
+    pub(in crate::engine) fn from_index(index: Index) -> Self {
+        Self(index, PhantomData)
+    }
+}
+
 impl<T> Clone for Handle<T> {
     #[inline]
     fn clone(&self) -> Self {

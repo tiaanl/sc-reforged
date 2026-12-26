@@ -4,6 +4,7 @@ pub mod assets;
 pub mod gizmos;
 pub mod growing_buffer;
 pub mod input;
+pub mod load_group;
 pub mod mesh;
 pub mod renderer;
 pub mod scene;

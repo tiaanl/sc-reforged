@@ -11,6 +11,7 @@ use crate::{
     engine::{
         asset_store::{AssetStore, LoadState, Reservation},
         assets::AssetError,
+        load_group::{LoadGroup, LoadProgress},
         storage::Handle,
     },
     game::file_system::FileSystem,
@@ -103,6 +104,11 @@ impl<S: Send + Sync + 'static> Assets<S> {
     /// Returns the reason an asset failed to load.
     pub fn error<T: Asset<Stores = S>>(&self, handle: Handle<T>) -> Option<Arc<AssetError>> {
         T::store(&self.stores).error(handle)
+    }
+
+    /// Counts how many assets in the group are ready or failed.
+    pub fn progress(&self, group: &LoadGroup<S>) -> LoadProgress {
+        group.progress(&self.stores)
     }
 }
 
@@ -370,6 +376,30 @@ mod tests {
             LoadState::Failed
         );
         assert_eq!(wait(&assets, assets.load::<Leaf>("a")), LoadState::Ready);
+    }
+
+    /// A group finishes once all of its loads are done, including failed ones.
+    #[test]
+    fn group_progress_follows_the_worker() {
+        let (open_gate, gate) = mpsc::channel();
+        let assets = test_assets(TestStores {
+            gate: Mutex::new(Some(gate)),
+            ..Default::default()
+        });
+
+        let mut group = LoadGroup::default();
+        group.add(assets.load::<Leaf>("gate"));
+        group.add(assets.load::<Node>("a"));
+        let last = group.add(assets.load::<Leaf>("missing"));
+        let progress = assets.progress(&group);
+        assert_eq!((progress.loading(), progress.total), (3, 3));
+        assert!(!progress.is_finished());
+
+        open_gate.send(()).unwrap();
+        wait(&assets, last);
+        let progress = assets.progress(&group);
+        assert!(progress.is_finished());
+        assert_eq!((progress.ready, progress.failed), (2, 1));
     }
 
     /// Inserted assets are ready at once and are not loaded again.
