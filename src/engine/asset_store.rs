@@ -76,9 +76,12 @@ impl<K: Eq + Hash, T> AssetStore<K, T> {
 
         let mut slots = self.slots.write().unwrap();
         // Another thread may have reserved the key before the write lock was acquired.
-        match slots.get_handle_by_key(&key) {
-            Some(handle) => Reservation::Existing(handle),
-            None => Reservation::New(slots.insert(key, Slot::Queued)),
+        let (handle, inserted) = slots.get_or_insert_with(key, || Slot::Queued);
+
+        if inserted {
+            Reservation::New(handle)
+        } else {
+            Reservation::Existing(handle)
         }
     }
 
