@@ -169,6 +169,25 @@ where
         self.lookup.get(key).and_then(|h| self.storage.get_mut(*h))
     }
 
+    /// Returns the handle for an existing key or inserts a new value.
+    ///
+    /// The second return value is `true` if a new entry was inserted.
+    pub fn get_or_insert_with(
+        &mut self,
+        key: K,
+        create: impl FnOnce() -> Stored,
+    ) -> (Handle<T>, bool) {
+        use std::collections::hash_map::Entry;
+        match self.lookup.entry(key) {
+            Entry::Occupied(entry) => (*entry.get(), false),
+            Entry::Vacant(entry) => {
+                let handle = self.storage.insert(create());
+                entry.insert(handle);
+                (handle, true)
+            }
+        }
+    }
+
     /// Iterates over stored values and their handles in arena order.
     pub fn iter(&self) -> impl Iterator<Item = (Handle<T>, &Stored)> {
         self.storage.iter()
@@ -176,15 +195,20 @@ where
 
     /// Inserts a value or replaces an equal key's value without changing its handle.
     pub fn insert(&mut self, key: K, value: Stored) -> Handle<T> {
-        // Preserve the handle when replacing a value.
-        if let Some(&handle) = self.lookup.get(&key) {
-            *self.storage.get_mut(handle).unwrap() = value;
-            return handle;
-        }
+        use std::collections::hash_map::Entry;
 
-        let handle = self.storage.insert(value);
-        self.lookup.insert(key, handle);
-        handle
+        match self.lookup.entry(key) {
+            Entry::Occupied(entry) => {
+                let handle = *entry.get();
+                *self.storage.get_mut(handle).unwrap() = value;
+                handle
+            }
+            Entry::Vacant(entry) => {
+                let handle = self.storage.insert(value);
+                entry.insert(handle);
+                handle
+            }
+        }
     }
 }
 
