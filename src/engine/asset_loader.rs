@@ -42,7 +42,7 @@ impl Assets {
     /// Starts the worker thread, which reads game files from `root_dir`.
     ///
     /// An invalid `root_dir` is reported by each asset that tries to read a file.
-    pub fn new(root_dir: impl Into<PathBuf>) -> std::io::Result<Self> {
+    pub fn new(root_dir: impl Into<PathBuf>) -> Self {
         let root_dir = root_dir.into();
         let stores = Arc::<AssetStores>::default();
         let (jobs, queue) = mpsc::channel::<Job>();
@@ -59,9 +59,10 @@ impl Assets {
                 for job in queue {
                     job(&context);
                 }
-            })?;
+            })
+            .unwrap();
 
-        Ok(Self { stores, jobs })
+        Self { stores, jobs }
     }
 
     /// Requests an asset and returns its handle immediately.
@@ -249,7 +250,7 @@ mod tests {
 
     /// Starts a worker whose data directory does not exist.
     fn test_assets(probe: Probe) -> Assets {
-        let assets = Assets::new("/nonexistent/game/data").unwrap();
+        let assets = Assets::new("/nonexistent/game/data");
         assets.insert((), probe);
         assets
     }
