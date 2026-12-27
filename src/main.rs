@@ -52,6 +52,8 @@ impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         match self {
             App::Uninitialzed(opts) => {
+                let start = std::time::Instant::now();
+
                 let attributes = winit::window::WindowAttributes::default()
                     .with_title("Shadow Company - Reforged")
                     .with_resizable(true)
@@ -79,7 +81,12 @@ impl ApplicationHandler for App {
                     }
                 };
 
-                tracing::info!("Application initialized!");
+                tracing::info!(
+                    "Application initialized in {}s.",
+                    std::time::Instant::now()
+                        .duration_since(start)
+                        .as_secs_f32()
+                );
 
                 *self = App::Initialized {
                     render_window,
