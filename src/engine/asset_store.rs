@@ -1,10 +1,14 @@
 use std::{
+    any::{Any, TypeId},
     borrow::Borrow,
     hash::Hash,
     sync::{Arc, RwLock},
 };
 
+use ahash::HashMap;
+
 use crate::engine::{
+    asset_loader::Asset,
     assets::AssetError,
     storage::{Handle, StorageMap},
 };
@@ -159,13 +163,58 @@ impl<K: Eq + Hash, T> AssetStore<K, T> {
     }
 }
 
+/// Holds one [`AssetStore`] for each type of asset, created when it is first used.
+#[derive(Default)]
+pub(in crate::engine) struct AssetStores {
+    /// Each value is the `AssetStore<T::Key, T>` for the asset type `T` in its key.
+    stores: RwLock<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>,
+}
+
+impl AssetStores {
+    /// Returns the store for assets of type `T`.
+    pub(in crate::engine) fn store<T: Asset>(&self) -> Arc<AssetStore<T::Key, T>> {
+        let type_id = TypeId::of::<T>();
+        let existing = self.stores.read().unwrap().get(&type_id).cloned();
+        let store = existing.unwrap_or_else(|| {
+            let mut stores = self.stores.write().unwrap();
+            let store = stores
+                .entry(type_id)
+                .or_insert_with(|| Arc::new(AssetStore::<T::Key, T>::default()));
+            Arc::clone(store)
+        });
+        store
+            .downcast()
+            .expect("store type should match its asset type")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::engine::asset_loader::LoadContext;
 
     type Store = AssetStore<String, i32>;
+
+    struct First;
+    struct Second;
+
+    impl Asset for First {
+        type Key = u32;
+
+        fn load(_: &u32, _: &LoadContext) -> Result<Self, AssetError> {
+            unreachable!("these tests do not load assets")
+        }
+    }
+
+    impl Asset for Second {
+        type Key = u32;
+
+        fn load(_: &u32, _: &LoadContext) -> Result<Self, AssetError> {
+            unreachable!("these tests do not load assets")
+        }
+    }
 
     /// Creates an error to complete a load with.
     fn not_found() -> AssetError {
@@ -289,6 +338,30 @@ mod tests {
                 .count()
         });
         assert_eq!(winners, 1);
+    }
+
+    /// Every request for a type's store returns the same one, even from competing threads.
+    #[test]
+    fn each_type_has_one_shared_store() {
+        let stores = AssetStores::default();
+        let barrier = std::sync::Barrier::new(8);
+        let found: Vec<_> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        stores.store::<First>()
+                    })
+                })
+                .collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert!(found.iter().all(|store| Arc::ptr_eq(store, &found[0])));
+
+        // Types with the same key type do not share entries.
+        found[0].insert(1, First);
+        assert!(stores.store::<First>().find(&1).is_some());
+        assert!(stores.store::<Second>().find(&1).is_none());
     }
 
     /// Stores and errors can be shared between the main thread and a loader thread.
