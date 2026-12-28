@@ -2,15 +2,15 @@ use std::any::Any;
 
 use glam::IVec2;
 
-use crate::game::ui::render::window_renderer::WindowRenderItems;
+use crate::game::ui::{rect::Rect, render::window_renderer::WindowRenderItems};
 
 /// A payload that can draw its own drag preview.
 pub trait Dragable: Any {
     /// Returns the dimensions of the drag preview.
     fn measure(&self) -> IVec2;
 
-    /// Renders the drag preview in local coordinates.
-    fn render(&self, items: &mut WindowRenderItems);
+    /// Renders the preview in the bounds supplied by the drag source.
+    fn render(&self, rect: Rect, items: &mut WindowRenderItems);
 }
 
 /// A payload offered to a single widget. Unclaimed payloads are discarded

@@ -246,7 +246,7 @@ impl Window {
 
         if matches!(
             result,
-            WidgetResult::Capture | WidgetResult::CaptureWithPayload(_)
+            WidgetResult::Capture | WidgetResult::CaptureWithPayload { .. }
         ) {
             self.common.capture_widget = Some(top_level_handle);
         }

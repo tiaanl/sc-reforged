@@ -325,7 +325,7 @@ impl Dragable for CharacterListBoxItem {
         self.size()
     }
 
-    fn render(&self, render_items: &mut WindowRenderItems) {
-        self.render_internal(Rect::default(), false, render_items)
+    fn render(&self, rect: Rect, render_items: &mut WindowRenderItems) {
+        self.render_internal(rect, false, render_items)
     }
 }

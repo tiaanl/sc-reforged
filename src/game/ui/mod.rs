@@ -33,7 +33,11 @@ pub enum WidgetResult {
     /// Route the matching release back to the widget that handled the press.
     Capture,
     /// Capture the press and start dragging the payload after sufficient movement.
-    CaptureWithPayload(Box<dyn Dragable>),
+    CaptureWithPayload {
+        payload: Box<dyn Dragable>,
+        /// Preview bounds relative to the pointer in logical UI coordinates.
+        preview_rect: rect::Rect,
+    },
 }
 
 impl WidgetResult {

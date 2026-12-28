@@ -184,25 +184,27 @@ impl ListBoxWidget {
         }
     }
 
-    /// Returns the index of the row under a window-local pointer position, if
-    /// any.
-    fn item_at_position(&self, rect: Rect, position: IVec2) -> Option<usize> {
+    /// Returns the hit row and its full window-local bounds, including any clipped portion.
+    fn row_at_position(&self, rect: Rect, position: IVec2) -> Option<(usize, Rect)> {
         if self.horizontal || !rect.contains(position) {
             return None;
         }
 
-        let mut row_y = position.y - rect.position.y + self.scroll_offset.y;
+        let mut origin = rect.position - self.scroll_offset;
 
         for (index, item) in self.items.iter().enumerate() {
-            let size = item.desired_size();
-            if row_y < size.y {
-                return Some(index);
+            let height = item.desired_size().y;
+            if position.y < origin.y + height {
+                return Some((index, Rect::new(origin, IVec2::new(rect.size.x, height))));
             }
-
-            row_y -= size.y;
+            origin.y += height;
         }
 
         None
+    }
+
+    fn item_at_position(&self, rect: Rect, position: IVec2) -> Option<usize> {
+        self.row_at_position(rect, position).map(|(index, _)| index)
     }
 }
 
@@ -218,7 +220,7 @@ impl WidgetBehavior for ListBoxWidget {
             return WidgetResult::Ignored;
         }
 
-        let Some(index) = self.item_at_position(widget.rect, mouse_position) else {
+        let Some((index, row)) = self.row_at_position(widget.rect, mouse_position) else {
             self.last_click = None;
             return WidgetResult::Ignored;
         };
@@ -227,7 +229,10 @@ impl WidgetBehavior for ListBoxWidget {
         self.pressed_index = Some(index);
 
         if let Some(payload) = self.items[index].payload_factory() {
-            return WidgetResult::CaptureWithPayload(payload);
+            return WidgetResult::CaptureWithPayload {
+                payload,
+                preview_rect: row.offset(-mouse_position),
+            };
         }
 
         WidgetResult::Capture

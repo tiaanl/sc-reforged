@@ -77,14 +77,15 @@ enum MouseInteraction {
         window: Handle<Window>,
         button: MouseButton,
         origin: IVec2,
+        preview_rect: Rect,
         payload: Box<dyn Dragable>,
     },
     /// Offer the payload to the widget under the pointer on release.
     Drag {
         button: MouseButton,
         payload: Box<dyn Dragable>,
-        /// Distance from the preview's top-left corner to the pointer.
-        offset: IVec2,
+        /// Bounds relative to the pointer at mouse-down, in logical UI units.
+        preview_rect: Rect,
     },
 }
 
@@ -335,6 +336,7 @@ impl WindowManager {
         if let Some(MouseInteraction::PendingDrag {
             window,
             button,
+            preview_rect,
             payload,
             ..
         }) = self.mouse_interaction.take()
@@ -344,7 +346,7 @@ impl WindowManager {
             }
             self.mouse_interaction = Some(MouseInteraction::Drag {
                 button,
-                offset: payload.measure() / 2,
+                preview_rect,
                 payload,
             });
         }
@@ -410,10 +412,14 @@ impl WindowManager {
                 button,
             }),
 
-            WidgetResult::CaptureWithPayload(payload) => Some(MouseInteraction::PendingDrag {
+            WidgetResult::CaptureWithPayload {
+                payload,
+                preview_rect,
+            } => Some(MouseInteraction::PendingDrag {
                 window: handle,
                 button,
                 origin: surface_position,
+                preview_rect,
                 payload,
             }),
 
@@ -554,14 +560,12 @@ impl WindowManager {
 
         if let Some(MouseInteraction::Drag {
             ref payload,
-            offset,
+            preview_rect,
             ..
         }) = self.mouse_interaction
             && let Some(mouse) = mouse
         {
-            render_items.push_origin(mouse - offset);
-            payload.render(render_items);
-            render_items.pop_origin();
+            payload.render(preview_rect.offset(mouse), render_items);
         }
 
         render_items.pop_clip_rect();
@@ -617,7 +621,7 @@ mod tests {
             IVec2::new(16, 8)
         }
 
-        fn render(&self, _items: &mut WindowRenderItems) {}
+        fn render(&self, _: Rect, _: &mut WindowRenderItems) {}
     }
 
     struct DragSource;
@@ -631,7 +635,12 @@ mod tests {
             _position: IVec2,
             _context: &mut WidgetContext<'_>,
         ) -> WidgetResult {
-            WidgetResult::CaptureWithPayload(Box::new(TestPayload(button)))
+            let payload = TestPayload(button);
+            let size = payload.measure();
+            WidgetResult::CaptureWithPayload {
+                payload: Box::new(payload),
+                preview_rect: Rect::new(-size / 2, size),
+            }
         }
 
         fn render(&mut self, _widget: &mut WidgetCommon, _items: &mut WindowRenderItems) {}
@@ -885,6 +894,35 @@ mod tests {
         manager.push(Window::new(common, DefaultWindowBehavior));
         move_to(&mut manager, 20, 15);
         manager
+    }
+
+    /// A partially clipped row keeps its original grab point and full list width.
+    #[test]
+    fn list_drag_preserves_scrolled_row_bounds() {
+        let mut list = ListBoxWidget::vertical();
+        for _ in 0..3 {
+            list.add_item(ClickRow { draggable: true });
+        }
+        let mut common = WindowCommon::new(Rect::new(IVec2::new(30, 20), IVec2::splat(100)));
+        common.push_widget(Widget::new(BUTTON_RECT, list));
+        let mut manager = WindowManager::default();
+        manager.push(Window::new(common, DefaultWindowBehavior));
+
+        // Scrolling 45 pixels of rows to the bottom of a 20-pixel list
+        // puts the second row at (40, 20), ten pixels above the list.
+        move_to(&mut manager, 81, 32);
+        manager.input(&InputEvent::MouseWheel(-1.0));
+        press(&mut manager);
+        move_to(&mut manager, 88, 36);
+        let Some(MouseInteraction::Drag { preview_rect, .. }) = manager.mouse_interaction else {
+            panic!("expected an active row drag");
+        };
+        assert_eq!(preview_rect.position, IVec2::new(-41, -12));
+        assert_eq!(preview_rect.size, IVec2::new(50, 15));
+        assert_eq!(
+            preview_rect.offset(IVec2::new(88, 36)).position,
+            IVec2::new(47, 24)
+        );
     }
 
     /// Slight movement should still allow double-clicks with or without a payload.
