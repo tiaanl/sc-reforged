@@ -134,7 +134,7 @@ impl WindowManager {
     /// Initializes layout before the first window is created.
     pub fn new(surface_size: IVec2, layout_mode: WindowLayoutMode) -> Self {
         Self {
-            viewport: UiViewport::new(surface_size, layout_mode, 1.0),
+            viewport: UiViewport::new(surface_size, layout_mode, 2.0),
             layout_mode,
             ..Self::default()
         }
@@ -591,6 +591,7 @@ mod tests {
         rect::Rect,
         render::window_renderer::WindowRenderItems,
         widgets::{
+            list_box::{ListBoxItem, ListBoxWidget},
             text_button::TextButtonBehavior,
             widget::{Widget, WidgetBehavior, WidgetCommon},
             widget_event::WidgetContext,
@@ -849,18 +850,31 @@ mod tests {
         assert_eq!(manager.layout_context().screen_size, IVec2::new(1280, 720));
     }
 
+    /// Exercises click handling with and without a pending drag.
+    struct ClickRow {
+        draggable: bool,
+    }
+
+    impl ListBoxItem for ClickRow {
+        fn desired_size(&self) -> IVec2 {
+            IVec2::new(40, 15)
+        }
+
+        fn render(&self, _: Rect, _: bool, _: &mut WindowRenderItems) {}
+
+        fn payload_factory(&self) -> Option<Box<dyn Dragable>> {
+            if self.draggable {
+                Some(Box::new(TestPayload(MouseButton::Left)))
+            } else {
+                None
+            }
+        }
+    }
+
     /// Create a list that reports double-clicks and fails on unexpected drops.
     fn manager_with_list(draggable: bool) -> WindowManager {
-        use crate::game::ui::{
-            render::window_renderer::Font,
-            widgets::list_box::{ListBoxItem, ListBoxWidget},
-        };
         let mut list = ListBoxWidget::vertical();
-        let mut row = ListBoxItem::text("item", Font::Default, None);
-        if draggable {
-            row = row.with_drag_payload(|| TestPayload(MouseButton::Left));
-        }
-        list.add_item(row);
+        list.add_item(ClickRow { draggable });
         list.on_item_double_click = Some(Box::new(|index, context| {
             assert_eq!(index, 0);
             context.post_action(WindowManagerAction::Quit);

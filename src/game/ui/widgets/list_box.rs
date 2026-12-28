@@ -1,23 +1,20 @@
 use std::time::{Duration, Instant};
 
-use glam::{IVec2, Vec4};
+use glam::IVec2;
 
 use winit::event::MouseButton;
 
 use crate::{
     engine::storage::Handle,
-    game::{
-        config::{JpgShow, ObjImage, Objective},
-        ui::{
-            WidgetResult,
-            dragable::{Dragable, DropRequest},
-            rect::Rect,
-            render::window_renderer::{Font, FontColor, WindowRenderItems},
-            u32_to_color,
-            widgets::{
-                widget::{Widget, WidgetCommon},
-                widget_event::{WidgetContext, WidgetEvent},
-            },
+    game::ui::{
+        WidgetResult,
+        dragable::{Dragable, DropRequest},
+        rect::Rect,
+        render::window_renderer::WindowRenderItems,
+        u32_to_color,
+        widgets::{
+            widget::{Widget, WidgetCommon},
+            widget_event::{WidgetContext, WidgetEvent},
         },
     },
 };
@@ -31,130 +28,10 @@ const DOUBLE_CLICK_RADIUS: i64 = 4;
 /// Offset of an objective row's first text line from the row's top-left corner.
 const OBJECTIVE_TEXT_OFFSET: IVec2 = IVec2::new(4, 2);
 
-pub enum ListBoxItemKind {
-    Text {
-        font: Font,
-        lines: Vec<String>,
-        color: Option<Vec4>,
-    },
-    Objective {
-        lines: Vec<String>,
-        jpg_show: JpgShow,
-        obj_imgage: ObjImage,
-    },
-}
-
-pub struct ListBoxItem {
-    height: i32,
-    pub kind: ListBoxItemKind,
-
-    /// Creates a fresh payload when dragging this item.
-    payload_factory: Option<Box<dyn Fn() -> Box<dyn Dragable>>>,
-}
-
-impl ListBoxItem {
-    /// Creates a single-line text row.
-    pub fn text(text: impl Into<String>, font: Font, color: Option<Vec4>) -> Self {
-        Self::text_lines(vec![text.into()], font, color, 0)
-    }
-
-    /// Creates a row tall enough for all lines and any requested minimum height.
-    pub fn text_lines(
-        lines: Vec<String>,
-        font: Font,
-        color: Option<Vec4>,
-        min_height: i32,
-    ) -> Self {
-        Self {
-            height: min_height.max(lines.len().max(1) as i32 * TEXT_LINE_HEIGHT),
-            kind: ListBoxItemKind::Text { font, lines, color },
-            payload_factory: None,
-        }
-    }
-
-    pub fn objective(objective: &Objective) -> Self {
-        Self {
-            height: objective
-                .widget_dy
-                .max(objective.description.len().max(1) as i32 * TEXT_LINE_HEIGHT),
-            kind: ListBoxItemKind::Objective {
-                lines: objective.description.clone(),
-                jpg_show: objective.jpg_show.clone(),
-                obj_imgage: objective.obj_image.clone(),
-            },
-            payload_factory: None,
-        }
-    }
-
-    pub fn with_drag_payload<T: Dragable>(mut self, factory: impl Fn() -> T + 'static) -> Self {
-        self.payload_factory = Some(Box::new(move || Box::new(factory())));
-        self
-    }
-
-    #[inline]
-    fn font(&self) -> Font {
-        match self.kind {
-            ListBoxItemKind::Text { font, .. } => font,
-            ListBoxItemKind::Objective { .. } => Font::TwelvePoint,
-        }
-    }
-
-    fn desired_size(&self) -> IVec2 {
-        let lines = match self.kind {
-            ListBoxItemKind::Text { ref lines, .. }
-            | ListBoxItemKind::Objective { ref lines, .. } => lines,
-        };
-
-        let width = lines
-            .iter()
-            .map(|line| self.font().measure_text_width(line.as_bytes()))
-            .max()
-            .unwrap_or_default();
-
-        IVec2::new(width, self.height)
-    }
-
-    fn render(&self, rect: Rect, selected: bool, window_render_items: &mut WindowRenderItems) {
-        match self.kind {
-            ListBoxItemKind::Text {
-                font,
-                ref lines,
-                color,
-            } => {
-                for (line_index, line) in lines.iter().enumerate() {
-                    let position =
-                        rect.position + IVec2::Y * (line_index as i32 * TEXT_LINE_HEIGHT);
-                    window_render_items.render_text(position, line.as_bytes(), font, color);
-                }
-            }
-            ListBoxItemKind::Objective { ref lines, .. } => {
-                if selected {
-                    window_render_items.render_solid_rect(rect, u32_to_color(0x80000000));
-                }
-
-                for (line_index, line) in lines.iter().enumerate() {
-                    let position = rect.position
-                        + OBJECTIVE_TEXT_OFFSET
-                        + IVec2::Y * (line_index as i32 * TEXT_LINE_HEIGHT);
-                    window_render_items.render_text(
-                        position,
-                        line.as_bytes(),
-                        Font::TwelvePoint,
-                        if selected {
-                            FontColor::Secondary
-                        } else {
-                            FontColor::Primary
-                        },
-                    );
-                }
-
-                let mut line_rect = rect;
-                line_rect.position.y += rect.size.y - 1;
-                line_rect.size.y = 1;
-                window_render_items.render_solid_rect(line_rect, u32_to_color(0xff3a70a5));
-            }
-        }
-    }
+pub trait ListBoxItem: std::any::Any {
+    fn desired_size(&self) -> IVec2;
+    fn render(&self, rect: Rect, selected: bool, render_items: &mut WindowRenderItems);
+    fn payload_factory(&self) -> Option<Box<dyn Dragable>>;
 }
 
 pub type ListBoxDropCallback =
@@ -184,7 +61,7 @@ impl Click {
 
 #[derive(Default)]
 pub struct ListBoxWidget {
-    items: Vec<ListBoxItem>,
+    items: Vec<Box<dyn ListBoxItem>>,
 
     scroll_offset: IVec2,
     selected_index: Option<usize>,
@@ -221,17 +98,19 @@ impl ListBoxWidget {
 
     /// Get the item at the given index.
     #[inline]
-    pub fn item(&self, index: usize) -> Option<&ListBoxItem> {
-        self.items.get(index)
+    pub fn item<T: ListBoxItem>(&self, index: usize) -> Option<&T> {
+        let item = self.items.get(index)?;
+        let item: &dyn std::any::Any = item.as_ref();
+        item.downcast_ref::<T>()
     }
 
     /// Appends a row to the list.
-    pub fn add_item(&mut self, item: ListBoxItem) {
-        self.items.push(item);
+    pub fn add_item<T: ListBoxItem>(&mut self, item: T) {
+        self.items.push(Box::new(item));
     }
 
     /// Replaces all rows and resets the selection and scroll position.
-    pub fn set_items(&mut self, items: Vec<ListBoxItem>) {
+    pub fn set_items(&mut self, items: Vec<Box<dyn ListBoxItem>>) {
         self.items = items;
         self.pressed_index = None;
         self.last_click = None;
@@ -263,7 +142,7 @@ impl ListBoxWidget {
     /// Returns the furthest the list can scroll vertically in a viewport of
     /// `viewport_height` pixels.
     fn max_scroll(&self, viewport_height: i32) -> i32 {
-        let content_height: i32 = self.items.iter().map(|item| item.height).sum();
+        let content_height: i32 = self.items.iter().map(|item| item.desired_size().y).sum();
         (content_height - viewport_height).max(0)
     }
 
@@ -286,7 +165,7 @@ impl ListBoxWidget {
         let mut position = ((max_scroll as f32 * fraction) as i32).min(max_scroll);
 
         if self.snap_scroll_to_item_extent
-            && let Some(item_height) = self.items.last().map(|item| item.height)
+            && let Some(item_height) = self.items.last().map(|item| item.desired_size().y)
             && item_height > 0
         {
             position -= position % item_height;
@@ -315,11 +194,12 @@ impl ListBoxWidget {
         let mut row_y = position.y - rect.position.y + self.scroll_offset.y;
 
         for (index, item) in self.items.iter().enumerate() {
-            if row_y < item.height {
+            let size = item.desired_size();
+            if row_y < size.y {
                 return Some(index);
             }
 
-            row_y -= item.height;
+            row_y -= size.y;
         }
 
         None
@@ -346,8 +226,8 @@ impl WidgetBehavior for ListBoxWidget {
         self.set_selected_index(Some(index), context);
         self.pressed_index = Some(index);
 
-        if let Some(ref factory) = self.items[index].payload_factory {
-            return WidgetResult::CaptureWithPayload(factory());
+        if let Some(payload) = self.items[index].payload_factory() {
+            return WidgetResult::CaptureWithPayload(payload);
         }
 
         WidgetResult::Capture
@@ -527,13 +407,38 @@ impl WidgetBehavior for ListBoxWidget {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::ui::{
-        render::window_renderer::Font,
-        windows::{
-            window::{Window, WindowBehavior, WindowCommon},
-            window_manager_context::WindowManagerContext,
-        },
+    use crate::game::ui::windows::{
+        window::{Window, WindowBehavior, WindowCommon},
+        window_manager_context::WindowManagerContext,
     };
+
+    /// Fixed-size row for input tests that run without loaded font sprites.
+    struct TestRow<T>(T);
+
+    impl<T: 'static> ListBoxItem for TestRow<T> {
+        fn desired_size(&self) -> IVec2 {
+            IVec2::new(40, 15)
+        }
+
+        fn render(&self, _: Rect, _: bool, _: &mut WindowRenderItems) {}
+
+        fn payload_factory(&self) -> Option<Box<dyn Dragable>> {
+            None
+        }
+    }
+
+    /// Typed lookup checks both the index and the concrete row type.
+    #[test]
+    fn item_downcasts_only_matching_rows() {
+        let mut list = ListBoxWidget::vertical();
+        list.set_items(vec![Box::new(TestRow(42_u32))]);
+        list.add_item(TestRow("second"));
+
+        assert_eq!(list.item::<TestRow<u32>>(0).unwrap().0, 42);
+        assert_eq!(list.item::<TestRow<&str>>(1).unwrap().0, "second");
+        assert!(list.item::<TestRow<u32>>(1).is_none());
+        assert!(list.item::<TestRow<u32>>(2).is_none());
+    }
 
     /// Widget events received by a window, shared with the test.
     type Received = std::rc::Rc<std::cell::RefCell<Vec<(Handle<Widget>, WidgetEvent)>>>;
@@ -561,7 +466,7 @@ mod tests {
         let mut list = ListBoxWidget::vertical();
         list.set_items(
             (0..item_count)
-                .map(|i| ListBoxItem::text(format!("item {i}"), Font::Default, None))
+                .map(|i| Box::new(TestRow(i)) as Box<dyn ListBoxItem>)
                 .collect(),
         );
 

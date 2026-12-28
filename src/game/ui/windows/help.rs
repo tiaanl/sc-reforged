@@ -5,8 +5,9 @@ use crate::{
     game::{
         config::help_window_defs::HelpDef,
         ui::{
+            dragable::Dragable,
             rect::Rect,
-            render::window_renderer::Font,
+            render::window_renderer::{Font, WindowRenderItems},
             u32_to_color,
             widgets::{
                 list_box::{ListBoxItem, ListBoxWidget},
@@ -24,6 +25,40 @@ pub struct HelpWindow {
 
 impl WindowBehavior for HelpWindow {}
 
+/// One line of help text. Blank lines occupy the same space as visible text.
+struct HelpTextListBoxItem {
+    text: String,
+}
+
+impl HelpTextListBoxItem {
+    const FONT: Font = Font::TwelvePoint;
+    const LINE_HEIGHT: i32 = 15;
+}
+
+impl ListBoxItem for HelpTextListBoxItem {
+    /// Measure the line using the same font that draws it.
+    fn desired_size(&self) -> IVec2 {
+        IVec2::new(
+            Self::FONT.measure_text_width(self.text.as_bytes()),
+            Self::LINE_HEIGHT,
+        )
+    }
+
+    /// Help text retains its green color regardless of selection.
+    fn render(&self, rect: Rect, _selected: bool, items: &mut WindowRenderItems) {
+        items.render_text(
+            rect.position,
+            self.text.as_bytes(),
+            Self::FONT,
+            Some(u32_to_color(0xff19ff19)),
+        );
+    }
+
+    fn payload_factory(&self) -> Option<Box<dyn Dragable>> {
+        None
+    }
+}
+
 /// Creates a help window from the specified help definition.
 pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window, AssetError> {
     let size = help_def.dimensions.unwrap_or(IVec2::new(380, 180));
@@ -37,29 +72,13 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
     common.modal = should_pause_game;
     common.always_on_top = true;
 
-    // List box widget to hold the help text body lines.
-
-    let mut list_box = Box::new(ListBoxWidget::vertical());
-    // TODO: Match the original help-body list-box configuration here:
-    // it should be a plain clipped container for body rows, with no panel
-    // background and no extra border beyond the surrounding help window.
-
+    // Clip the body inside the window margins, leaving room for the buttons.
+    let mut list_box = ListBoxWidget::vertical();
     for line in help_def.body_lines.iter() {
-        let list_item = ListBoxItem::text(
-            line.clone(),
-            Font::TwelvePoint,
-            Some(u32_to_color(0xff19ff19)),
-        );
-        list_box.add_item(list_item);
+        list_box.add_item(HelpTextListBoxItem { text: line.clone() });
     }
-
-    // common.push_widget(Widget {
-    //     common: WidgetCommon {
-    //         rect: Rect::new(IVec2::splat(16), size - IVec2::new(32, 68)),
-    //         ..Default::default()
-    //     },
-    //     behavior: DefaultWidgetBehavior,
-    // });
+    let body = Rect::new(IVec2::splat(16), size - IVec2::new(32, 68));
+    common.push_widget(Widget::new(body, list_box));
 
     if help_def.is_confirmation {
         let button_width = (size.x - 64) / 3;
@@ -113,62 +132,29 @@ pub fn new_help_window(help_def: &HelpDef, surface_size: UVec2) -> Result<Window
     Ok(Window::new(common, HelpWindow { should_pause_game }))
 }
 
-/*
-impl WindowImpl for HelpWindow {
-    fn render(
-        &mut self,
-        common: &mut WindowCommon,
-        context: &mut WindowRenderContext<'_>,
-        render_items: &mut WindowRenderItems,
-    ) {
-        // TODO: The original help window render has first-frame special
-        // handling. It does not draw the translucent fills until
-        // `m_render_frame_count != 0`, and it increments that counter at the
-        // end of each frame.
-        //
-        // TODO: The original also pauses the game from this render path when
-        // `m_pause_game` is true. Mirror that once game pause state is wired
-        // into the immediate-mode UI path.
-        if self.should_pause_game {
-            // Render modal background.
-            // Render_Solid_Rect(0,0,g_renderer->m_screen_width,g_renderer->m_screen_height,0x50000000);
-            render_items.render_solid_rect(
-                Rect::from_size(context.window_renderer.ui_size().as_ivec2()),
-                u32_to_color(0x50000000),
-            );
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-            // Render an inner dark rect.
-            // Render_Solid_Rect(left + 16,top + 16,width + -32,height + -68,0x80000000);
-            render_items.render_solid_rect(
-                common
-                    .rect
-                    .offset(IVec2::splat(16))
-                    .grow(-IVec2::new(32, 68)),
-                u32_to_color(0x80000000),
-            );
-        }
-
-        // Render a border around the contents.
-        // Render_Single_Pixel_Border(left + -1,top + -1,width + 1 + left,top + 1 + height,0xff19ff19);
-        render_items.render_border(
-            common.rect.offset(-IVec2::ONE).grow(IVec2::splat(2)),
-            1,
-            u32_to_color(0xff19ff19),
-        );
-
-        // Render the background for the window.
-        // Render_Solid_Rect(left,top,width,height,0x50000000);
-        render_items.render_solid_rect(common.rect, u32_to_color(0x50000000));
-
-        // TODO: Render the help pointer only for defs that specify one. The
-        // quit-confirmation dialog likely does not need this, but other help
-        // windows do.
-
-        const DELTA_TIME_MS: i32 = 10;
-
-        common
+    /// Body lines keep their order and spacing, including empty lines.
+    #[test]
+    fn help_body_preserves_blank_rows() {
+        let definition = HelpDef {
+            body_lines: vec!["First".into(), String::new(), "Last".into()],
+            ..Default::default()
+        };
+        let window = new_help_window(&definition, UVec2::new(800, 600)).unwrap();
+        let list = window
+            .common
             .widgets
-            .render(common.rect.position, DELTA_TIME_MS, context, render_items);
+            .iter()
+            .find_map(|(_, widget)| widget.behavior::<ListBoxWidget>())
+            .unwrap();
+        for (index, line) in definition.body_lines.iter().enumerate() {
+            let row = list.item::<HelpTextListBoxItem>(index).unwrap();
+            assert_eq!(&row.text, line);
+            assert!(row.payload_factory().is_none());
+        }
+        assert!(list.item::<HelpTextListBoxItem>(3).is_none());
     }
 }
-*/

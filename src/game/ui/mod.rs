@@ -44,3 +44,27 @@ impl WidgetResult {
         matches!(self, Self::Ignored)
     }
 }
+
+/// Format the displayed hire cost before measuring its right-aligned width.
+fn format_currency(cost: i32) -> String {
+    let mut digits = cost.unsigned_abs().to_string();
+    let len = digits.len();
+    for offset in (3..len).step_by(3) {
+        digits.insert(len - offset, ',');
+    }
+    let sign = if cost < 0 { "-" } else { "" };
+    format!("{sign}${digits}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn currency_groups_thousands_without_zero_padding() {
+        assert_eq!(format_currency(0), "$0");
+        assert_eq!(format_currency(999), "$999");
+        assert_eq!(format_currency(1250), "$1,250");
+        assert_eq!(format_currency(-1234567), "-$1,234,567");
+    }
+}

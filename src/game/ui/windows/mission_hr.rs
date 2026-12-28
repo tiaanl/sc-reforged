@@ -9,7 +9,10 @@ use crate::{
         globals,
         ui::{
             dragable::Dragable,
+            format_currency,
+            rect::Rect,
             render::window_renderer::{Font, FontColor, WindowRenderItems},
+            u32_to_color,
             widgets::{
                 button_widget::create_button_widget,
                 list_box::{ListBoxItem, ListBoxWidget},
@@ -43,26 +46,20 @@ impl WindowBehavior for MissionHrWindow {
 /// Double-clicking moves a character out of this list. Dropping moves one in.
 fn character_list(
     data: &Data,
-    profiles: impl Iterator<Item = Handle<CharacterProfile>>,
+    profiles: impl Iterator<Item = (Handle<CharacterProfile>, i32)>,
     on_double_click: fn(Handle<CharacterProfile>) -> DataAction,
     on_drop: fn(Handle<CharacterProfile>) -> DataAction,
 ) -> ListBoxWidget {
     let mut list = ListBoxWidget::vertical();
     let mut rows = Vec::new();
-    for handle in profiles {
+
+    for (handle, cost) in profiles {
         let Some(profile) = data.character_profiles.get(handle) else {
             continue;
         };
         let name = profile.display_name().to_owned();
         rows.push(handle);
-        list.add_item(
-            ListBoxItem::text(name.clone(), Font::TwelvePoint, None).with_drag_payload(move || {
-                CharacterDrag {
-                    profile: handle,
-                    name: name.clone(),
-                }
-            }),
-        );
+        list.add_item(CharacterListBoxItem::new(handle, &name, cost));
     }
     list.on_item_double_click = Some(Box::new(move |index, context| {
         context.post_action(WindowManagerAction::DataAction(on_double_click(
@@ -122,7 +119,10 @@ pub fn new_mission_hr_window(
 
     let list_box = character_list(
         data,
-        team_manager.team.iter().map(|member| member.profile),
+        team_manager
+            .team
+            .iter()
+            .map(|member| (member.profile, member.hire_cost)),
         DataAction::DismissCharacter,
         DataAction::HireCharacter,
     );
@@ -153,7 +153,7 @@ pub fn new_mission_hr_window(
         team_manager
             .available_characters
             .iter()
-            .map(|member| member.profile),
+            .map(|member| (member.profile, member.hire_cost)),
         DataAction::HireCharacter,
         DataAction::DismissCharacter,
     );
@@ -249,21 +249,84 @@ pub fn new_mission_hr_window(
     Ok(Window::new(common, MissionHrWindow { team_cost }))
 }
 
+pub struct CharacterListBoxItem {
+    profile: Handle<CharacterProfile>,
+    name: Vec<u8>,
+    cost: Vec<u8>,
+}
+
+impl CharacterListBoxItem {
+    pub fn new(profile: Handle<CharacterProfile>, name: &str, cost: i32) -> Self {
+        Self {
+            profile,
+            name: name.as_bytes().to_vec(),
+            cost: format_currency(cost).as_bytes().to_vec(),
+        }
+    }
+}
+
+impl CharacterListBoxItem {
+    const FONT: Font = Font::TwelvePoint;
+    const ITEM_HEIGHT: i32 = 22;
+}
+
+impl ListBoxItem for CharacterListBoxItem {
+    fn desired_size(&self) -> IVec2 {
+        let name_size = Self::FONT.measure_text_size(self.name.as_slice());
+        let cost_size = Self::FONT.measure_text_size(self.cost.as_slice());
+        IVec2::new(
+            name_size.x + cost_size.x,
+            name_size.y.max(cost_size.y).max(Self::ITEM_HEIGHT),
+        )
+    }
+
+    fn render(&self, rect: Rect, selected: bool, render_items: &mut WindowRenderItems) {
+        if selected {
+            let rect = rect.offset(IVec2::splat(2)).grow(-IVec2::splat(2));
+            render_items.render_solid_rect(rect, u32_to_color(0x80000000));
+        }
+
+        // TODO: Show characters from the other team in red.
+        let color = if selected {
+            FontColor::Secondary
+        } else {
+            FontColor::Primary
+        };
+
+        let cost_width = Self::FONT.measure_text_width(self.cost.as_slice());
+
+        let origin = rect.position + IVec2::Y * 3;
+        let name_pos = origin + IVec2::X * 2;
+        let cost_pos = origin + IVec2::X * (rect.size.x - cost_width - 1);
+
+        render_items.render_text(name_pos, self.name.as_slice(), Self::FONT, color);
+
+        render_items.render_text(cost_pos, self.cost.as_slice(), Self::FONT, color);
+    }
+
+    fn payload_factory(&self) -> Option<Box<dyn Dragable>> {
+        Some(Box::new(CharacterDrag {
+            profile: self.profile,
+            name: self.name.clone(),
+        }))
+    }
+}
+
 #[derive(Debug)]
 struct CharacterDrag {
     profile: Handle<CharacterProfile>,
-    name: String,
+    name: Vec<u8>,
 }
 
 impl Dragable for CharacterDrag {
     fn measure(&self) -> IVec2 {
-        Font::TwelvePoint.measure_text_size(self.name.as_bytes())
+        Font::TwelvePoint.measure_text_size(self.name.as_slice())
     }
 
     fn render(&self, items: &mut WindowRenderItems) {
         items.render_text(
             IVec2::ZERO,
-            self.name.as_bytes(),
+            self.name.as_slice(),
             Font::TwelvePoint,
             FontColor::Primary,
         );

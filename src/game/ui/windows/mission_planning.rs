@@ -1,21 +1,24 @@
 use std::{path::PathBuf, sync::Arc};
 
+use glam::IVec2;
+
 use crate::{
     engine::{assets::AssetError, storage::Handle},
     game::{
-        config::JpgShow,
+        config::{JpgShow, ObjImage},
         data::{
             campaign::{Campaign, GameTime},
             data_action::DataAction,
         },
         globals,
         ui::{
+            dragable::Dragable,
             render::window_renderer::{Font, FontColor},
             u32_to_color,
             widgets::{
                 button_widget::create_button_widget,
                 image_display_widget::ImageDisplayWidget,
-                list_box::{ListBoxItem, ListBoxItemKind, ListBoxWidget},
+                list_box::{ListBoxItem, ListBoxWidget},
                 scroll_bar_widget::ScrollBarWidgetBehavior,
                 text_display_widget::TextDisplayWidget,
                 time_display_widget::{TimeDisplayAlignment, TimeDisplayWidget},
@@ -63,20 +66,12 @@ impl MissionPlanningBehavior {
             .objective_list
             .and_then(|handle| window.widgets.get(handle))
             .and_then(|widget| widget.behavior::<ListBoxWidget>())
-            .and_then(|list| list.item(index))
+            .and_then(|list| list.item::<ObjectiveListBoxItem>(index))
         else {
             return;
         };
 
-        let ListBoxItemKind::Objective {
-            jpg_show: JpgShow {
-                name: ref jpg_name, ..
-            },
-            ..
-        } = item.kind
-        else {
-            return;
-        };
+        let jpg_name = item.jpg_show.name.as_str();
 
         let image = if jpg_name.is_empty() {
             None
@@ -165,7 +160,14 @@ pub fn new_mission_planning_window(
                 campaign
                     .objectives
                     .iter()
-                    .map(ListBoxItem::objective)
+                    .map(|objective| {
+                        Box::new(ObjectiveListBoxItem::new(
+                            objective.description.clone(),
+                            objective.widget_dy,
+                            objective.jpg_show.clone(),
+                            objective.obj_image.clone(),
+                        )) as Box<dyn ListBoxItem>
+                    })
                     .collect(),
             );
         }
@@ -276,4 +278,79 @@ pub fn new_mission_planning_window(
             time_back,
         },
     ))
+}
+
+pub struct ObjectiveListBoxItem {
+    height: i32,
+    lines: Vec<String>,
+    jpg_show: JpgShow,
+    obj_image: ObjImage,
+}
+
+impl ObjectiveListBoxItem {
+    const FONT: Font = Font::TwelvePoint;
+    const OBJECTIVE_TEXT_OFFSET: IVec2 = IVec2::new(4, 2);
+    const TEXT_LINE_HEIGHT: i32 = 15;
+
+    pub fn new(lines: Vec<String>, height: i32, jpg_show: JpgShow, obj_image: ObjImage) -> Self {
+        Self {
+            height,
+            lines,
+            jpg_show,
+            obj_image,
+        }
+    }
+}
+
+impl ListBoxItem for ObjectiveListBoxItem {
+    fn desired_size(&self) -> IVec2 {
+        let width = self
+            .lines
+            .iter()
+            .map(|line| Self::FONT.measure_text_width(line.as_bytes()))
+            .max()
+            .unwrap_or_default();
+
+        let height = self
+            .height
+            .max(self.lines.len().max(1) as i32 * Self::TEXT_LINE_HEIGHT);
+
+        IVec2::new(width, height)
+    }
+
+    fn render(
+        &self,
+        rect: crate::game::ui::rect::Rect,
+        selected: bool,
+        render_items: &mut crate::game::ui::render::window_renderer::WindowRenderItems,
+    ) {
+        if selected {
+            render_items.render_solid_rect(rect, u32_to_color(0x80000000));
+        }
+
+        for (line_index, line) in self.lines.iter().enumerate() {
+            let position = rect.position
+                + Self::OBJECTIVE_TEXT_OFFSET
+                + IVec2::Y * (line_index as i32 * Self::TEXT_LINE_HEIGHT);
+            render_items.render_text(
+                position,
+                line.as_bytes(),
+                Font::TwelvePoint,
+                if selected {
+                    FontColor::Secondary
+                } else {
+                    FontColor::Primary
+                },
+            );
+        }
+
+        let mut line_rect = rect;
+        line_rect.position.y += rect.size.y - 1;
+        line_rect.size.y = 1;
+        render_items.render_solid_rect(line_rect, u32_to_color(0xff3a70a5));
+    }
+
+    fn payload_factory(&self) -> Option<Box<dyn Dragable>> {
+        None
+    }
 }
