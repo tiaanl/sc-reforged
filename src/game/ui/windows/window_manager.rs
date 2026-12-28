@@ -66,7 +66,6 @@ impl WindowLayoutContext {
 const DRAG_THRESHOLD: i32 = 4;
 
 /// A mouse interaction waiting for the initiating button to be released.
-#[derive(Debug)]
 enum MouseInteraction {
     /// Route the release to the window that captured the press.
     Capture {

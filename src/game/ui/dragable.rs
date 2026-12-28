@@ -1,11 +1,11 @@
-use std::{any::Any, fmt::Debug};
+use std::any::Any;
 
 use glam::IVec2;
 
 use crate::game::ui::render::window_renderer::WindowRenderItems;
 
 /// A payload that can draw its own drag preview.
-pub trait Dragable: Any + Debug {
+pub trait Dragable: Any {
     /// Returns the dimensions of the drag preview.
     fn measure(&self) -> IVec2;
 

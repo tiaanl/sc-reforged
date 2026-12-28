@@ -27,7 +27,6 @@ pub const fn u32_to_color(value: u32) -> Vec4 {
 }
 
 /// A widget's response to input. Only a mouse press can start a capture or drag.
-#[derive(Debug)]
 pub enum WidgetResult {
     Ignored,
     Handled,
