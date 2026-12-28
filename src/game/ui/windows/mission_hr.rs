@@ -67,7 +67,7 @@ fn character_list(
         )));
     }));
     list.on_item_drop = Some(Box::new(move |request, _index, context| {
-        if let Some(character) = request.take::<CharacterDrag>() {
+        if let Some(character) = request.take::<CharacterListBoxItem>() {
             context.post_action(WindowManagerAction::DataAction(on_drop(character.profile)));
         }
     }));
@@ -249,6 +249,7 @@ pub fn new_mission_hr_window(
     Ok(Window::new(common, MissionHrWindow { team_cost }))
 }
 
+#[derive(Clone)]
 pub struct CharacterListBoxItem {
     profile: Handle<CharacterProfile>,
     name: Vec<u8>,
@@ -270,8 +271,8 @@ impl CharacterListBoxItem {
     const ITEM_HEIGHT: i32 = 22;
 }
 
-impl ListBoxItem for CharacterListBoxItem {
-    fn desired_size(&self) -> IVec2 {
+impl CharacterListBoxItem {
+    fn size(&self) -> IVec2 {
         let name_size = Self::FONT.measure_text_size(self.name.as_slice());
         let cost_size = Self::FONT.measure_text_size(self.cost.as_slice());
         IVec2::new(
@@ -280,7 +281,7 @@ impl ListBoxItem for CharacterListBoxItem {
         )
     }
 
-    fn render(&self, rect: Rect, selected: bool, render_items: &mut WindowRenderItems) {
+    fn render_internal(&self, rect: Rect, selected: bool, render_items: &mut WindowRenderItems) {
         if selected {
             let rect = rect.offset(IVec2::splat(2)).grow(-IVec2::splat(2));
             render_items.render_solid_rect(rect, u32_to_color(0x80000000));
@@ -303,32 +304,28 @@ impl ListBoxItem for CharacterListBoxItem {
 
         render_items.render_text(cost_pos, self.cost.as_slice(), Self::FONT, color);
     }
+}
+
+impl ListBoxItem for CharacterListBoxItem {
+    fn desired_size(&self) -> IVec2 {
+        self.size()
+    }
+
+    fn render(&self, rect: Rect, selected: bool, render_items: &mut WindowRenderItems) {
+        self.render_internal(rect, selected, render_items)
+    }
 
     fn payload_factory(&self) -> Option<Box<dyn Dragable>> {
-        Some(Box::new(CharacterDrag {
-            profile: self.profile,
-            name: self.name.clone(),
-        }))
+        Some(Box::new(self.clone()))
     }
 }
 
-#[derive(Debug)]
-struct CharacterDrag {
-    profile: Handle<CharacterProfile>,
-    name: Vec<u8>,
-}
-
-impl Dragable for CharacterDrag {
+impl Dragable for CharacterListBoxItem {
     fn measure(&self) -> IVec2 {
-        Font::TwelvePoint.measure_text_size(self.name.as_slice())
+        self.size()
     }
 
-    fn render(&self, items: &mut WindowRenderItems) {
-        items.render_text(
-            IVec2::ZERO,
-            self.name.as_slice(),
-            Font::TwelvePoint,
-            FontColor::Primary,
-        );
+    fn render(&self, render_items: &mut WindowRenderItems) {
+        self.render_internal(Rect::default(), false, render_items)
     }
 }
