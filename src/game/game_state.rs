@@ -11,11 +11,12 @@ use crate::{
     },
     game::{
         data::{
-            Data,
+            Database,
             campaign::{Campaign, Difficulty},
             data_action::DataAction,
             team_manager::{CampaignActionContext, TeamManager},
         },
+        globals,
         ui::{
             render::window_renderer::WindowRenderer,
             ui_viewport::WindowLayoutMode,
@@ -43,7 +44,7 @@ struct ActiveCampaign {
 
 /// The main state of the game.
 pub struct GameState {
-    data: Arc<Data>,
+    database: Arc<Database>,
 
     active_campaign: Option<ActiveCampaign>,
 
@@ -66,13 +67,15 @@ pub struct GameState {
 impl GameState {
     /// Loads the game definitions and opens the main menu.
     pub fn new(surface_desc: &SurfaceDesc) -> Result<Self, AssetError> {
-        let data = Arc::new(Data::new()?);
+        let file_system = globals::file_system();
+
+        let database = Arc::new(Database::new(file_system)?);
 
         let team_manager = {
             // TODO: Don't make all character available at start. This is just
             //       for testing.
             let mut team_manager = TeamManager::default();
-            team_manager.make_all_characters_available(&data.character_profiles);
+            team_manager.make_all_characters_available(&database.character_profiles);
             team_manager
         };
 
@@ -83,7 +86,7 @@ impl GameState {
         window_manager.create_window_with_base("main_menu", main_menu_factory)?;
 
         Ok(Self {
-            data,
+            database,
             active_campaign: None,
             team_manager,
             difficulty: Difficulty::default(),
@@ -176,7 +179,7 @@ impl GameState {
 
             DataAction::HireCharacter(profile) => {
                 let mut context = CampaignActionContext::single_player(
-                    &self.data,
+                    &self.database,
                     self.difficulty,
                     &mut self.rng,
                 );
@@ -187,7 +190,7 @@ impl GameState {
 
             DataAction::DismissCharacter(profile) => {
                 let mut context = CampaignActionContext::single_player(
-                    &self.data,
+                    &self.database,
                     self.difficulty,
                     &mut self.rng,
                 );
@@ -202,9 +205,9 @@ impl GameState {
 
     /// Advances to the next playable campaign, keeping the current one if none remains.
     fn next_campaign(&mut self) -> Result<(), AssetError> {
-        let defs = &self.data.campaign_defs;
+        let defs = &self.database.campaign_defs;
         let mut context =
-            CampaignActionContext::single_player(&self.data, self.difficulty, &mut self.rng);
+            CampaignActionContext::single_player(&self.database, self.difficulty, &mut self.rng);
 
         let current_index = self.active_campaign.as_ref().map(|active| active.index);
         if let Some(index) = current_index {
@@ -274,7 +277,7 @@ impl GameState {
     fn show_mission_hr(&mut self) -> Result<(), AssetError> {
         let context = self.window_manager.layout_context();
         self.replace_screen(new_mission_hr_window(
-            &self.data,
+            &self.database,
             &self.team_manager,
             &context,
         )?);

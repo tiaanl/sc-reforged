@@ -5,7 +5,7 @@ use glam::IVec2;
 use crate::{
     engine::{assets::AssetError, storage::Handle},
     game::{
-        data::{CharacterProfile, Data, data_action::DataAction, team_manager::TeamManager},
+        data::{CharacterProfile, Database, data_action::DataAction, team_manager::TeamManager},
         globals,
         ui::{
             dragable::Dragable,
@@ -45,7 +45,7 @@ impl WindowBehavior for MissionHrWindow {
 
 /// Double-clicking moves a character out of this list. Dropping moves one in.
 fn character_list(
-    data: &Data,
+    database: &Database,
     profiles: impl Iterator<Item = (Handle<CharacterProfile>, i32)>,
     on_double_click: fn(Handle<CharacterProfile>) -> DataAction,
     on_drop: fn(Handle<CharacterProfile>) -> DataAction,
@@ -54,7 +54,7 @@ fn character_list(
     let mut rows = Vec::new();
 
     for (handle, cost) in profiles {
-        let Some(profile) = data.character_profiles.get(handle) else {
+        let Some(profile) = database.character_profiles.get(handle) else {
             continue;
         };
         let name = profile.display_name().to_owned();
@@ -76,7 +76,7 @@ fn character_list(
 
 /// Builds the team management window using the current team and its profiles.
 pub fn new_mission_hr_window(
-    data: &Data,
+    database: &Database,
     team_manager: &TeamManager,
     context: &WindowLayoutContext,
 ) -> Result<Window, AssetError> {
@@ -118,7 +118,7 @@ pub fn new_mission_hr_window(
     ));
 
     let list_box = character_list(
-        data,
+        database,
         team_manager
             .team
             .iter()
@@ -149,7 +149,7 @@ pub fn new_mission_hr_window(
     ));
 
     let list_box = character_list(
-        data,
+        database,
         team_manager
             .available_characters
             .iter()

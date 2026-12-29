@@ -9,7 +9,7 @@ use crate::{
     game::{
         assets::{config::campaign_def::Action, model::Model},
         data::{
-            BodyType, CharacterProfile, CharacterProfiles, Data, EquipmentChoice,
+            BodyType, CharacterProfile, CharacterProfiles, Database, EquipmentChoice,
             InventoryObjectProfiles, Skills,
             campaign::{Difficulty, GameTime},
             inventory::{BACKPACK_SLOT, Inventory, InventoryItem},
@@ -117,10 +117,14 @@ pub struct CampaignActionContext<'a> {
 
 impl<'a> CampaignActionContext<'a> {
     /// Uses the current difficulty and game RNG for single-player team changes.
-    pub fn single_player(data: &'a Data, difficulty: Difficulty, rng: &'a mut StdRng) -> Self {
+    pub fn single_player(
+        database: &'a Database,
+        difficulty: Difficulty,
+        rng: &'a mut StdRng,
+    ) -> Self {
         Self {
-            character_profiles: &data.character_profiles,
-            inventory_object_profiles: &data.inventory_object_profiles,
+            character_profiles: &database.character_profiles,
+            inventory_object_profiles: &database.inventory_object_profiles,
             difficulty,
             multiplayer: false,
             rng,
